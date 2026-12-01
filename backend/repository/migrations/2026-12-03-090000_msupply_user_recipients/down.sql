@@ -1,0 +1,1 @@
+-- SQLite can't drop the msupply_user_ids column; it is left in place

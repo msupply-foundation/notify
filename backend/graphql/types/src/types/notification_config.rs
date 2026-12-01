@@ -60,6 +60,11 @@ impl NotificationConfigNode {
         &self.row().sql_recipient_list_ids
     }
 
+    /// mSupply users picked as recipients (their email is looked up at each send)
+    pub async fn msupply_user_ids(&self) -> &[String] {
+        &self.row().msupply_user_ids
+    }
+
     pub async fn audit_logs(
         &self,
         ctx: &Context<'_>,

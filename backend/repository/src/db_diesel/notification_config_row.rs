@@ -20,6 +20,7 @@ table! {
         sql_recipient_list_ids -> Text,
         last_run_datetime -> Nullable<Timestamp>,
         next_due_datetime -> Nullable<Timestamp>,
+        msupply_user_ids -> Text,
     }
 }
 
@@ -93,6 +94,7 @@ pub struct NotificationConfigRow {
     pub sql_recipient_list_ids: String, // JSON array of strings (ids)
     pub last_run_datetime: Option<NaiveDateTime>,
     pub next_due_datetime: Option<NaiveDateTime>,
+    pub msupply_user_ids: String, // JSON array of mSupply user ids
 }
 
 pub struct NotificationConfigRowRepository<'a> {
