@@ -13,6 +13,10 @@ const row = (configurationData: string) => ({
   recipientIds: [],
   recipientListIds: [],
   sqlRecipientListIds: [],
+  msupplyUserIds: [],
+  nextDueDatetime: null,
+  lastRunDatetime: null,
+  lastFailure: null,
 });
 
 describe('parseScheduledNotificationConfig', () => {
