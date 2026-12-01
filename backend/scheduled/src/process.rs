@@ -3,7 +3,10 @@ use std::collections::HashMap;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use repository::{NotificationConfigKind, NotificationConfigRowRepository};
 use service::{
-    notification::enqueue::{create_notification_events, NotificationContext, TemplateDefinition},
+    notification::enqueue::{
+        create_failed_notification_events, create_notification_events, NotificationContext,
+        TemplateDefinition,
+    },
     notification_config::{
         parameters::get_notification_parameters, query::NotificationConfig,
         recipients::get_notification_targets,
@@ -49,9 +52,10 @@ pub fn process_scheduled_notifications(
             }
             Ok(processing_result) => {
                 log::info!(
-                    "Processing result: skipped {}, notifications created {}",
+                    "Processing result: skipped {}, notifications created {}, failed {}",
                     processing_result.skipped_count,
-                    processing_result.notifications_created
+                    processing_result.notifications_created,
+                    processing_result.failed_count
                 );
                 successful_notification_configs += 1;
                 created_notifications += processing_result.notifications_created;
@@ -81,6 +85,7 @@ pub fn process_scheduled_notifications(
 struct ProcessingResult {
     skipped_count: usize,
     notifications_created: usize,
+    failed_count: usize,
 }
 
 fn try_process_scheduled_notifications(
@@ -91,6 +96,7 @@ fn try_process_scheduled_notifications(
     let mut notification_result = ProcessingResult {
         skipped_count: 0,
         notifications_created: 0,
+        failed_count: 0,
     };
 
     // Load the notification config
@@ -195,6 +201,19 @@ fn try_process_scheduled_notifications(
             crate::query::NotificationQueryResult::Skipped(reason) => {
                 log::info!("Skipping notification: {}", reason);
                 notification_result.skipped_count += 1;
+                continue;
+            }
+            crate::query::NotificationQueryResult::Failed(reason) => {
+                log::error!("Not sending {}: {}", config.title, reason);
+                create_failed_notification_events(
+                    ctx,
+                    Some(scheduled_notification.id.clone()),
+                    &notification_targets,
+                    &config.title,
+                    &reason,
+                )
+                .map_err(|e| NotificationError::InternalError(format!("{:?}", e)))?;
+                notification_result.failed_count += 1;
                 continue;
             }
         };
@@ -323,7 +342,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -385,7 +405,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -449,7 +470,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -516,7 +538,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -591,7 +614,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         ); // Should be skipped due to template error
 
@@ -600,5 +624,79 @@ mod test {
         let notification_events = repo.un_sent().unwrap();
 
         assert_eq!(notification_events.len(), 0);
+    }
+
+    // A failing query must not send anything, and must record why for each recipient
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_with_failing_query() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_with_failing_query",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+
+        // The query needs parameters we don't provide, so it fails
+        let sch_config = ScheduledNotificationPluginConfig {
+            title: "Failing report".to_string(),
+            body_template: "{{ query1 }}".to_string(),
+            subject_template: "Failing report".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            notification_query_ids: vec![mock_notification_query_with_params().id],
+            ..Default::default()
+        };
+
+        let notification_config = NotificationConfig {
+            id: "notification_config_failing_query".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            result,
+            ProcessingResult {
+                skipped_count: 0,
+                notifications_created: 0,
+                failed_count: 1
+            }
+        );
+
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+        assert_eq!(repo.un_sent().unwrap().len(), 0);
+
+        let failed = repo.errors().unwrap();
+        assert_eq!(failed.len(), 2);
+        for event in failed {
+            assert_eq!(event.status, repository::NotificationEventStatus::Failed);
+            assert_eq!(event.title, Some("Failing report".to_string()));
+            assert_eq!(
+                event.notification_config_id,
+                Some("notification_config_failing_query".to_string())
+            );
+            assert!(event
+                .error_message
+                .unwrap()
+                .contains(&mock_notification_query_with_params().name));
+        }
     }
 }

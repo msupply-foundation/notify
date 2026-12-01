@@ -154,6 +154,40 @@ pub fn create_notification_events(
     Ok(())
 }
 
+// Records a failed event for each recipient, so they show in Events without being sent
+pub fn create_failed_notification_events(
+    ctx: &ServiceContext,
+    config_id: Option<String>,
+    recipients: &[NotificationTarget],
+    title: &str,
+    error_message: &str,
+) -> Result<(), NotificationServiceError> {
+    let repo = NotificationEventRowRepository::new(&ctx.connection);
+
+    let mut recipients = recipients.to_vec();
+    recipients.sort_by(|a, b| a.to_address.cmp(&b.to_address));
+    recipients.dedup_by(|a, b| (a.to_address == b.to_address));
+
+    for recipient in recipients {
+        let row = NotificationEventRow {
+            id: uuid(),
+            notification_config_id: config_id.clone(),
+            notification_type: recipient.notification_type,
+            to_address: recipient.to_address,
+            title: Some(title.to_string()),
+            status: NotificationEventStatus::Failed,
+            error_message: Some(error_message.to_string()),
+            created_at: Utc::now().naive_utc(),
+            updated_at: Utc::now().naive_utc(),
+            ..Default::default()
+        };
+        repo.insert_one(&row)
+            .map_err(|e| NotificationServiceError::DatabaseError(e))?;
+    }
+
+    Ok(())
+}
+
 fn create_failed_event_row(
     e: Error,
     config_id: &Option<String>,
