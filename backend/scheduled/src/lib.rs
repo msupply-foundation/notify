@@ -3,6 +3,7 @@ use service::{
     service_provider::ServiceContext,
 };
 
+pub mod excel;
 pub mod parse;
 pub mod process;
 pub mod query;
