@@ -4,6 +4,7 @@ use service::{
 };
 
 pub mod excel;
+pub mod excel_report;
 pub mod parse;
 pub mod process;
 pub mod query;
