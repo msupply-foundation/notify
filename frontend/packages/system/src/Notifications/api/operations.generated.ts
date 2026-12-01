@@ -50,6 +50,20 @@ export type RunSqlQueryWithParametersQueryVariables = Types.Exact<{
 
 export type RunSqlQueryWithParametersQuery = { __typename: 'FullQuery', runSqlQueryWithParameters: { __typename: 'NodeError' } | { __typename: 'QueryResultNode', queryError?: string | null, query: string, results: string } };
 
+export type PreviewScheduledNotificationQueryVariables = Types.Exact<{
+  draft: Types.ScheduledNotificationDraftInput;
+}>;
+
+
+export type PreviewScheduledNotificationQuery = { __typename: 'FullQuery', previewScheduledNotification: { __typename: 'ScheduledNotificationPreviewNode', attachmentFileName?: string | null, attachmentBase64?: string | null, error?: string | null, messages: Array<{ __typename: 'PreviewMessageNode', subject: string, body: string, recipients: Array<{ __typename: 'PreviewRecipientNode', name: string, toAddress: string }> }>, tables: Array<{ __typename: 'PreviewTableNode', name: string, title: string, filters: Array<string>, rows: string }> } };
+
+export type SendTestScheduledNotificationMutationVariables = Types.Exact<{
+  draft: Types.ScheduledNotificationDraftInput;
+}>;
+
+
+export type SendTestScheduledNotificationMutation = { __typename: 'FullMutation', sendTestScheduledNotification: { __typename: 'TestSendNode', sentTo: string, emailCount: number } };
+
 export const NotificationConfigRowFragmentDoc = gql`
     fragment NotificationConfigRow on NotificationConfigNode {
   id
@@ -123,6 +137,37 @@ export const RunSqlQueryWithParametersDocument = gql`
   }
 }
     `;
+export const PreviewScheduledNotificationDocument = gql`
+    query PreviewScheduledNotification($draft: ScheduledNotificationDraftInput!) {
+  previewScheduledNotification(draft: $draft) {
+    messages {
+      subject
+      body
+      recipients {
+        name
+        toAddress
+      }
+    }
+    tables {
+      name
+      title
+      filters
+      rows
+    }
+    attachmentFileName
+    attachmentBase64
+    error
+  }
+}
+    `;
+export const SendTestScheduledNotificationDocument = gql`
+    mutation SendTestScheduledNotification($draft: ScheduledNotificationDraftInput!) {
+  sendTestScheduledNotification(draft: $draft) {
+    sentTo
+    emailCount
+  }
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -148,6 +193,12 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     runSqlQueryWithParameters(variables?: RunSqlQueryWithParametersQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<RunSqlQueryWithParametersQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<RunSqlQueryWithParametersQuery>(RunSqlQueryWithParametersDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'runSqlQueryWithParameters', 'query');
+    },
+    PreviewScheduledNotification(variables: PreviewScheduledNotificationQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<PreviewScheduledNotificationQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<PreviewScheduledNotificationQuery>(PreviewScheduledNotificationDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'PreviewScheduledNotification', 'query');
+    },
+    SendTestScheduledNotification(variables: SendTestScheduledNotificationMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<SendTestScheduledNotificationMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<SendTestScheduledNotificationMutation>(SendTestScheduledNotificationDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'SendTestScheduledNotification', 'mutation');
     }
   };
 }

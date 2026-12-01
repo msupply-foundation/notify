@@ -2,6 +2,7 @@ import {
   ConfigKind,
   ConfigStatus,
   CreateNotificationConfigInput,
+  ScheduledNotificationDraftInput,
   UpdateNotificationConfigInput,
 } from '@common/types';
 import { NotificationConfigRowFragment } from '../../api';
@@ -90,5 +91,21 @@ export function buildScheduledNotificationInputs(
   return {
     create: { ...input, kind: config.kind },
     update: input,
+  };
+}
+
+/** The notification as it is on screen, for preview and test send */
+export function buildScheduledNotificationDraft(
+  config: ScheduledNotification
+): ScheduledNotificationDraftInput {
+  const { update } = buildScheduledNotificationInputs(config);
+  return {
+    id: update.id,
+    configurationData: update.configurationData ?? '{}',
+    parameters: update.parameters ?? '[]',
+    parameterQueryId: update.parameterQueryId,
+    recipientIds: update.recipientIds ?? [],
+    recipientListIds: update.recipientListIds ?? [],
+    sqlRecipientListIds: update.sqlRecipientListIds ?? [],
   };
 }

@@ -6,9 +6,18 @@ import {
   DateTimeInput,
   Select,
   Typography,
+  LoadingButton,
+  useNotification,
   useQueryParamsState,
   useTranslation,
 } from '@notify-frontend/common';
+import { MessageSquareIcon, VisibilityIcon } from '@common/icons';
+import { PreviewModal, ScheduledPreview } from './PreviewModal';
+import { buildScheduledNotificationDraft } from './parseConfig';
+import {
+  usePreviewScheduledNotification,
+  useSendTestScheduledNotification,
+} from '../../api/hooks';
 import {
   FileNameDateFormat,
   ScheduledNotification,
@@ -66,8 +75,72 @@ export const ScheduledNotificationEditForm = ({
     )
   );
 
+  const { success, error } = useNotification();
+  const { mutateAsync: runPreview, isLoading: isPreviewLoading } =
+    usePreviewScheduledNotification();
+  const { mutateAsync: sendTest, isLoading: isSendingTest } =
+    useSendTestScheduledNotification();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [preview, setPreview] = useState<ScheduledPreview | null>(null);
+
+  const onPreview = async () => {
+    setPreview(null);
+    setPreviewOpen(true);
+    try {
+      const result = await runPreview({
+        draft: buildScheduledNotificationDraft(draft),
+      });
+      setPreview(result.previewScheduledNotification);
+    } catch (e) {
+      setPreviewOpen(false);
+      error((e as Error).message)();
+    }
+  };
+
+  // Sends only to the logged-in user; doesn't change the next send
+  const onSendTest = async () => {
+    try {
+      const result = await sendTest({
+        draft: buildScheduledNotificationDraft(draft),
+      });
+      success(
+        t('message.test-sent', {
+          address: result.sendTestScheduledNotification.sentTo,
+        })
+      )();
+    } catch (e) {
+      error((e as Error).message)();
+    }
+  };
+
   return (
     <Box paddingTop={1} width={'100%'} paddingRight={'14px'}>
+      {previewOpen && (
+        <PreviewModal
+          isOpen={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          isLoading={isPreviewLoading}
+          preview={preview}
+          onSendTest={onSendTest}
+          isSendingTest={isSendingTest}
+        />
+      )}
+      <Box display="flex" gap={1} padding={1}>
+        <LoadingButton
+          isLoading={isPreviewLoading}
+          onClick={onPreview}
+          startIcon={<VisibilityIcon />}
+        >
+          {t('label.preview')}
+        </LoadingButton>
+        <LoadingButton
+          isLoading={isSendingTest}
+          onClick={onSendTest}
+          startIcon={<MessageSquareIcon />}
+        >
+          {t('button.send-test-to-me')}
+        </LoadingButton>
+      </Box>
       <FormRow title={t('label.what-to-send')}>
         <Select
           value={draft.output}

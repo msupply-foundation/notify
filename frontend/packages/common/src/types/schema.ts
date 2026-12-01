@@ -210,6 +210,11 @@ export type FullMutation = {
   removeRecipientFromList: ModifyRecipientListMembersResponse;
   /** Resets the password for a user based on the password reset token */
   resetPasswordUsingToken: PasswordResetResponse;
+  /**
+   * Sends what a scheduled notification would send now to you only.
+   * Doesn't change when it next runs.
+   */
+  sendTestScheduledNotification: TestSendNode;
   sendTestTelegramMessage: TelegramMessageResponse;
   updateNotificationConfig: ModifyNotificationConfigResponse;
   updateNotificationQuery: ModifyNotificationQueryResponse;
@@ -319,6 +324,11 @@ export type FullMutationResetPasswordUsingTokenArgs = {
 };
 
 
+export type FullMutationSendTestScheduledNotificationArgs = {
+  draft: ScheduledNotificationDraftInput;
+};
+
+
 export type FullMutationSendTestTelegramMessageArgs = {
   chatId: Scalars['String']['input'];
 };
@@ -372,6 +382,11 @@ export type FullQuery = {
   notificationConfigs: NotificationConfigsResponse;
   notificationEvents: NotificationEventsResponse;
   notificationQueries: NotificationQueriesResponse;
+  /**
+   * What a scheduled notification would send now, without sending it.
+   * Works on unsaved changes.
+   */
+  previewScheduledNotification: ScheduledNotificationPreviewNode;
   /** Query "recipient_list" entries */
   recipientLists: RecipientListsResponse;
   /** Query "recipient" entries */
@@ -423,6 +438,11 @@ export type FullQueryNotificationQueriesArgs = {
   filter?: InputMaybe<NotificationQueryFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<NotificationQuerySortInput>>;
+};
+
+
+export type FullQueryPreviewScheduledNotificationArgs = {
+  draft: ScheduledNotificationDraftInput;
 };
 
 
@@ -784,6 +804,30 @@ export enum PermissionNode {
   ServerAdmin = 'SERVER_ADMIN'
 }
 
+export type PreviewMessageNode = {
+  __typename: 'PreviewMessageNode';
+  body: Scalars['String']['output'];
+  recipients: Array<PreviewRecipientNode>;
+  subject: Scalars['String']['output'];
+};
+
+export type PreviewRecipientNode = {
+  __typename: 'PreviewRecipientNode';
+  name: Scalars['String']['output'];
+  toAddress: Scalars['String']['output'];
+};
+
+export type PreviewTableNode = {
+  __typename: 'PreviewTableNode';
+  /** Filter (or parameter) values shown on the tab */
+  filters: Array<Scalars['String']['output']>;
+  /** Excel tab name, or the query's reference name */
+  name: Scalars['String']['output'];
+  /** Rows as a JSON array of objects, in the query's column order */
+  rows: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+};
+
 export type QueryResultNode = {
   __typename: 'QueryResultNode';
   query: Scalars['String']['output'];
@@ -896,6 +940,28 @@ export type RemoveRecipientFromListInput = {
   recipientListId: Scalars['String']['input'];
 };
 
+/** The notification as it is on screen, saved or not */
+export type ScheduledNotificationDraftInput = {
+  configurationData: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  parameterQueryId?: InputMaybe<Scalars['String']['input']>;
+  parameters?: Scalars['String']['input'];
+  recipientIds?: Array<Scalars['String']['input']>;
+  recipientListIds?: Array<Scalars['String']['input']>;
+  sqlRecipientListIds?: Array<Scalars['String']['input']>;
+};
+
+export type ScheduledNotificationPreviewNode = {
+  __typename: 'ScheduledNotificationPreviewNode';
+  /** The Excel file, base64 encoded, for download */
+  attachmentBase64?: Maybe<Scalars['String']['output']>;
+  attachmentFileName?: Maybe<Scalars['String']['output']>;
+  /** Why it wouldn't send, e.g. a query failed */
+  error?: Maybe<Scalars['String']['output']>;
+  messages: Array<PreviewMessageNode>;
+  tables: Array<PreviewTableNode>;
+};
+
 export type SimpleStringFilterInput = {
   /** Search term must be an exact match (case sensitive) */
   equalTo?: InputMaybe<Scalars['String']['input']>;
@@ -943,6 +1009,12 @@ export type TelegramMessageNode = {
 };
 
 export type TelegramMessageResponse = TelegramMessageNode;
+
+export type TestSendNode = {
+  __typename: 'TestSendNode';
+  emailCount: Scalars['Int']['output'];
+  sentTo: Scalars['String']['output'];
+};
 
 export type TokenExpired = RefreshTokenErrorInterface & {
   __typename: 'TokenExpired';
