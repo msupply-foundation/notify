@@ -20,6 +20,7 @@ table! {
         sql_recipient_list_ids -> Text,
         last_run_datetime -> Nullable<Timestamp>,
         next_due_datetime -> Nullable<Timestamp>,
+        owner_user_id -> Nullable<Text>,
     }
 }
 
@@ -93,6 +94,8 @@ pub struct NotificationConfigRow {
     pub sql_recipient_list_ids: String, // JSON array of strings (ids)
     pub last_run_datetime: Option<NaiveDateTime>,
     pub next_due_datetime: Option<NaiveDateTime>,
+    /// User who created it; report admins only manage their own
+    pub owner_user_id: Option<String>,
 }
 
 pub struct NotificationConfigRowRepository<'a> {

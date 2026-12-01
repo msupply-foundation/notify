@@ -1,6 +1,6 @@
 use super::{
     query::get_recipient,
-    validate::{check_recipient_does_not_exist, check_to_address_is_unique},
+    validate::{check_email_address, check_recipient_does_not_exist, check_to_address_is_unique},
     ModifyRecipientError,
 };
 use crate::audit_log::audit_log_entry;
@@ -91,6 +91,8 @@ pub fn validate(
     if !check_recipient_does_not_exist(&new_recipient.id, connection)? {
         return Err(ModifyRecipientError::RecipientAlreadyExists);
     }
+
+    check_email_address(&new_recipient.to_address, &new_recipient.notification_type)?;
 
     if !check_to_address_is_unique(
         &new_recipient.id,

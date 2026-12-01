@@ -27,7 +27,9 @@ pub fn create_notification_config(
         .connection
         .transaction_sync(|connection| {
             validate(&new_config, connection)?;
-            let new_config_row = generate(new_config.clone())?;
+            let mut new_config_row = generate(new_config.clone())?;
+            // The report belongs to whoever created it
+            new_config_row.owner_user_id = Some(ctx.user_id.clone()).filter(|id| !id.is_empty());
 
             NotificationConfigRowRepository::new(connection).insert_one(&new_config_row)?;
 
@@ -72,5 +74,6 @@ pub fn generate(
         sql_recipient_list_ids: "[]".to_string(),
         last_run_datetime: None,
         next_due_datetime: None,
+        owner_user_id: None,
     })
 }
