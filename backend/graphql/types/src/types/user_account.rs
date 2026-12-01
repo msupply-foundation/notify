@@ -115,12 +115,15 @@ impl UserAccountConnector {
 pub enum PermissionNode {
     ServerAdmin,
     Reader,
+    /// Manages only the reports they created
+    ReportAdmin,
 }
 impl PermissionNode {
     pub fn to_domain(self) -> Permission {
         match self {
             PermissionNode::ServerAdmin => Permission::ServerAdmin,
             PermissionNode::Reader => Permission::Reader,
+            PermissionNode::ReportAdmin => Permission::ReportAdmin,
         }
     }
 
@@ -128,6 +131,7 @@ impl PermissionNode {
         match perm {
             Permission::ServerAdmin => PermissionNode::ServerAdmin,
             Permission::Reader => PermissionNode::Reader,
+            Permission::ReportAdmin => PermissionNode::ReportAdmin,
         }
     }
 }

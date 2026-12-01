@@ -18,6 +18,9 @@ pub fn delete_notification_config(
         .connection
         .transaction_sync(|connection| {
             let notification_config_row = validate(connection, notification_config_id)?;
+            if !super::query::can_manage(ctx, &notification_config_row.owner_user_id) {
+                return Err(DeleteNotificationConfigError::NotificationConfigDoesNotExist);
+            }
 
             let notification_config_repo = NotificationConfigRowRepository::new(connection);
             match notification_config_repo.delete(notification_config_id) {

@@ -33,7 +33,7 @@ impl RecipientListQueries {
         let user = validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ServerAdmin,
+                resource: Resource::ReadReportSetup,
             },
         )?;
 
@@ -69,7 +69,7 @@ impl RecipientListQueries {
         let user = validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ServerAdmin,
+                resource: Resource::ReadReportSetup,
             },
         )?;
 

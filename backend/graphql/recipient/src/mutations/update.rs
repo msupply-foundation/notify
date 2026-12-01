@@ -74,6 +74,7 @@ fn map_error(error: ModifyRecipientError) -> Result<UpdateRecipientResponse> {
         ModifyRecipientError::ModifiedRecordNotFound => InternalError(formatted_error),
         ModifyRecipientError::DatabaseError(_) => InternalError(formatted_error),
         ModifyRecipientError::GenericError(s) => InternalError(s),
+        ModifyRecipientError::InvalidEmailAddress(s) => BadUserInput(s),
     };
 
     Err(graphql_error.extend())

@@ -73,6 +73,7 @@ impl From<NotificationConfigFilterInput> for NotificationConfigFilter {
             kind: f.kind.map(|t| map_filter!(t, ConfigKind::to_domain)),
             search: f.search,
             status: f.status.map(|t| map_filter!(t, ConfigStatus::to_domain)),
+            owner_user_id: None,
         }
     }
 }

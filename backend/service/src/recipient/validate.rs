@@ -39,3 +39,41 @@ pub fn check_to_address_is_unique(
         }
     }
 }
+
+/// Email recipients need an address the email sender accepts
+pub fn check_email_address(
+    to_address: &str,
+    notification_type: &NotificationType,
+) -> Result<(), super::ModifyRecipientError> {
+    if *notification_type != NotificationType::Email {
+        return Ok(());
+    }
+    to_address
+        .trim()
+        .parse::<lettre::Address>()
+        .map(|_| ())
+        .map_err(|_| {
+            super::ModifyRecipientError::InvalidEmailAddress(format!(
+                "\"{}\" isn't a valid email address",
+                to_address.trim()
+            ))
+        })
+}
+
+#[cfg(test)]
+mod email_tests {
+    use super::*;
+
+    #[test]
+    fn test_check_email_address() {
+        let email = NotificationType::Email;
+        assert!(check_email_address("ana@example.org", &email).is_ok());
+        assert!(check_email_address(" ana@example.org ", &email).is_ok());
+        assert!(check_email_address("ana@example", &email).is_ok()); // what the sender accepts
+        assert!(check_email_address("ana example.org", &email).is_err());
+        assert!(check_email_address("ana@", &email).is_err());
+        assert!(check_email_address("", &email).is_err());
+        // Telegram chat ids aren't email addresses
+        assert!(check_email_address("-1001234567890", &NotificationType::Telegram).is_ok());
+    }
+}
