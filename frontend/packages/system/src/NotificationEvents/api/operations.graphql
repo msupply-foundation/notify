@@ -15,6 +15,7 @@ fragment NotificationEventRow on NotificationEventNode {
     kind
   }
   context
+  attachmentFileName
 }
 
 query NotificationEvents(

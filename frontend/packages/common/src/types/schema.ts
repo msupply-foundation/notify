@@ -676,6 +676,8 @@ export type NotificationEventFilterInput = {
 
 export type NotificationEventNode = {
   __typename: 'NotificationEventNode';
+  /** Name of the file attached to this event, e.g. a scheduled report's Excel file */
+  attachmentFileName?: Maybe<Scalars['String']['output']>;
   context?: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['DateTime']['output'];
   errorMessage?: Maybe<Scalars['String']['output']>;

@@ -1,5 +1,7 @@
 mod mutations;
+mod preview;
 use self::mutations::*;
+use self::preview::*;
 mod types;
 use self::types::*;
 
@@ -19,6 +21,16 @@ pub struct NotificationConfigQueries;
 
 #[Object]
 impl NotificationConfigQueries {
+    /// What a scheduled notification would send now, without sending it.
+    /// Works on unsaved changes.
+    pub async fn preview_scheduled_notification(
+        &self,
+        ctx: &Context<'_>,
+        draft: ScheduledNotificationDraftInput,
+    ) -> Result<ScheduledNotificationPreviewNode> {
+        preview_scheduled_notification_query(ctx, draft)
+    }
+
     pub async fn notification_configs(
         &self,
         ctx: &Context<'_>,
@@ -60,6 +72,16 @@ pub struct NotificationConfigMutations;
 
 #[Object]
 impl NotificationConfigMutations {
+    /// Sends what a scheduled notification would send now to you only.
+    /// Doesn't change when it next runs.
+    async fn send_test_scheduled_notification(
+        &self,
+        ctx: &Context<'_>,
+        draft: ScheduledNotificationDraftInput,
+    ) -> Result<TestSendNode> {
+        send_test_scheduled_notification_mutation(ctx, draft)
+    }
+
     async fn create_notification_config(
         &self,
         ctx: &Context<'_>,

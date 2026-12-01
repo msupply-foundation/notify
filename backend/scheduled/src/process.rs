@@ -15,7 +15,9 @@ use service::{
 };
 
 use crate::{
-    parse::ScheduledNotificationPluginConfig, query::get_notification_query_results,
+    excel_report::{process_excel_report, ExcelRunResult},
+    parse::{ReportOutput, ScheduledNotificationPluginConfig},
+    query::get_notification_query_results,
     NotificationError,
 };
 
@@ -163,6 +165,18 @@ fn try_process_scheduled_notifications(
         all_params = vec![HashMap::new()];
     }
 
+    if config.output == ReportOutput::Excel {
+        match process_excel_report(ctx, &scheduled_notification, &config, all_params, now)? {
+            ExcelRunResult::Sent => notification_result.notifications_created += 1,
+            ExcelRunResult::Skipped(reason) => {
+                log::info!("Skipping notification: {}", reason);
+                notification_result.skipped_count += 1;
+            }
+            ExcelRunResult::Failed(_) => notification_result.failed_count += 1,
+        }
+        return Ok(notification_result);
+    }
+
     for mut template_params in all_params {
         // Put sql queries and appropriate data into Json Value for template
         let sql_params = serde_json::to_value(&template_params).map_err(|e| {
@@ -233,6 +247,7 @@ fn try_process_scheduled_notifications(
             body_template: TemplateDefinition::Template(config.body_template.clone()),
             template_data: template_data,
             recipients: notification_targets,
+            attachment_id: None,
         };
 
         create_notification_events(ctx, Some(scheduled_notification.id.clone()), notification)
@@ -698,5 +713,137 @@ mod test {
                 .unwrap()
                 .contains(&mock_notification_query_with_params().name));
         }
+    }
+
+    fn excel_config(query_id: String) -> ScheduledNotificationPluginConfig {
+        ScheduledNotificationPluginConfig {
+            title: "Stock report".to_string(),
+            subject_template: "{{ report.file_name }}".to_string(),
+            body_template: "Attached: {{ report.tab_count }} tabs".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            notification_query_ids: vec![query_id],
+            output: crate::parse::ReportOutput::Excel,
+            file_name_date_format: "".to_string(),
+            tab_name_parameter: Some("store_name".to_string()),
+            ..Default::default()
+        }
+    }
+
+    // Two stores and two recipients: one file, one email each, both with the file
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_excel() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_excel",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+
+        let sch_config =
+            excel_config(repository::mock::mock_notification_query_with_no_param_2_rows().id);
+        let notification_config = NotificationConfig {
+            id: "excel_config".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            parameters: r#"[{"store_name":"Central"},{"store_name":"Island"}]"#.to_string(),
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            ProcessingResult {
+                skipped_count: 0,
+                notifications_created: 1,
+                failed_count: 0
+            }
+        );
+
+        let events = NotificationEventRowRepository::new(&service_context.connection)
+            .un_sent()
+            .unwrap();
+        assert_eq!(events.len(), 2);
+        let attachment_id = events[0].attachment_id.clone().unwrap();
+        assert!(events
+            .iter()
+            .all(|e| e.attachment_id.as_ref() == Some(&attachment_id)));
+        assert_eq!(events[0].title, Some("Stock report.xlsx".to_string()));
+        assert_eq!(events[0].message, "Attached: 2 tabs");
+
+        let attachment =
+            repository::NotificationAttachmentRowRepository::new(&service_context.connection)
+                .find_one_by_id(&attachment_id)
+                .unwrap()
+                .unwrap();
+        assert_eq!(attachment.file_name, "Stock report.xlsx");
+        assert_eq!(&attachment.data[0..2], b"PK");
+    }
+
+    // A failing query in Excel mode: no file, and a failed event per recipient
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_excel_failing_query() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_excel_failing_query",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+
+        // This query needs parameters the sets don't have, so it fails
+        let sch_config = excel_config(mock_notification_query_with_params().id);
+        let notification_config = NotificationConfig {
+            id: "excel_config_failing".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            parameters: r#"[{"store_name":"Central"}]"#.to_string(),
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            ProcessingResult {
+                skipped_count: 0,
+                notifications_created: 0,
+                failed_count: 1
+            }
+        );
+
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+        assert_eq!(repo.un_sent().unwrap().len(), 0);
+        let failed = repo.errors().unwrap();
+        assert_eq!(failed.len(), 2);
+        assert!(failed.iter().all(|e| e.attachment_id.is_none()));
     }
 }

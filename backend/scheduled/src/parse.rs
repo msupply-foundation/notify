@@ -54,6 +54,67 @@ pub struct ScheduledNotificationPluginConfig {
     pub notification_query_ids: Vec<String>,
     #[serde(default)]
     pub required_query_ids: Vec<String>,
+    /// Message only (default) or an Excel report
+    #[serde(default)]
+    pub output: ReportOutput,
+    /// Date in the Excel file name: "" (none), "DD-MM-YYYY", "YYYY-MM-DD" or "MMM YYYY"
+    #[serde(default = "default_file_name_date_format")]
+    pub file_name_date_format: String,
+    /// Where the date goes in the file name: "start" or "end"
+    #[serde(default = "default_file_name_date_position")]
+    pub file_name_date_position: String,
+    /// Parameter whose value labels each parameter set's tabs, e.g. "store_name"
+    #[serde(default)]
+    pub tab_name_parameter: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ReportOutput {
+    #[default]
+    Message,
+    Excel,
+}
+
+fn default_file_name_date_format() -> String {
+    "YYYY-MM-DD".to_string()
+}
+
+fn default_file_name_date_position() -> String {
+    "end".to_string()
+}
+
+impl ScheduledNotificationPluginConfig {
+    /// Excel file name, e.g. "Monthly stock report - 2026-12-01.xlsx"
+    pub fn excel_file_name(&self, date: DateTime<Utc>) -> String {
+        let chrono_format = match self.file_name_date_format.as_str() {
+            "DD-MM-YYYY" => Some("%d-%m-%Y"),
+            "YYYY-MM-DD" => Some("%Y-%m-%d"),
+            "MMM YYYY" => Some("%b %Y"),
+            _ => None,
+        };
+        // Characters not allowed in file names on common systems
+        let title: String = self
+            .title
+            .chars()
+            .map(|c| match c {
+                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+                c => c,
+            })
+            .collect();
+        let title = match title.trim() {
+            "" => "Report",
+            t => t,
+        };
+        let name = match chrono_format {
+            None => title.to_string(),
+            Some(f) if self.file_name_date_position == "start" => {
+                format!("{} - {}", date.format(f), title)
+            }
+            Some(f) => format!("{} - {}", title, date.format(f)),
+        };
+        format!("{}.xlsx", name)
+    }
 }
 
 impl ScheduledNotificationPluginConfig {
@@ -101,7 +162,9 @@ impl ScheduledNotificationPluginConfig {
                 while next_due_date < now_utc {
                     // Note: chrono automatically handles leap years and returns last day of the month if day isn't valid for that month
                     // https://docs.rs/chrono/latest/chrono/naive/struct.NaiveDateTime.html#method.checked_add_months
-                    let option = self.schedule_start_time.checked_add_months(Months::new(look_forward));
+                    let option = self
+                        .schedule_start_time
+                        .checked_add_months(Months::new(look_forward));
                     next_due_date = match option {
                         Some(d) => d,
                         None => return Err(NotificationError::InvalidNextDueDate),
@@ -122,6 +185,59 @@ mod test {
     use chrono::TimeZone;
 
     use super::*;
+
+    #[test]
+    fn test_old_config_defaults_to_message() {
+        // Configs saved before Excel reports have none of the new fields
+        let config = ScheduledNotificationPluginConfig::from_string(
+            r#"{"id":"1","title":"T","bodyTemplate":"","subjectTemplate":"","scheduleFrequency":"daily","scheduleStartTime":"2026-12-01T08:00:00Z"}"#,
+        )
+        .unwrap();
+        assert_eq!(config.output, ReportOutput::Message);
+        assert_eq!(config.file_name_date_format, "YYYY-MM-DD");
+        assert_eq!(config.file_name_date_position, "end");
+        assert_eq!(config.tab_name_parameter, None);
+
+        let excel = ScheduledNotificationPluginConfig::from_string(
+            r#"{"id":"1","title":"T","bodyTemplate":"","subjectTemplate":"","scheduleFrequency":"daily","scheduleStartTime":"2026-12-01T08:00:00Z","output":"excel","tabNameParameter":"store_name"}"#,
+        )
+        .unwrap();
+        assert_eq!(excel.output, ReportOutput::Excel);
+        assert_eq!(excel.tab_name_parameter, Some("store_name".to_string()));
+    }
+
+    #[test]
+    fn test_excel_file_name() {
+        let date = Utc.with_ymd_and_hms(2026, 12, 1, 8, 0, 0).unwrap();
+        let mut config = ScheduledNotificationPluginConfig {
+            title: "Monthly stock report".to_string(),
+            file_name_date_format: "YYYY-MM-DD".to_string(),
+            file_name_date_position: "end".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            config.excel_file_name(date),
+            "Monthly stock report - 2026-12-01.xlsx"
+        );
+
+        config.file_name_date_format = "DD-MM-YYYY".to_string();
+        config.file_name_date_position = "start".to_string();
+        assert_eq!(
+            config.excel_file_name(date),
+            "01-12-2026 - Monthly stock report.xlsx"
+        );
+
+        config.file_name_date_format = "MMM YYYY".to_string();
+        config.file_name_date_position = "end".to_string();
+        assert_eq!(
+            config.excel_file_name(date),
+            "Monthly stock report - Dec 2026.xlsx"
+        );
+
+        config.file_name_date_format = "".to_string();
+        config.title = "Stock: CMW/NRH".to_string();
+        assert_eq!(config.excel_file_name(date), "Stock- CMW-NRH.xlsx");
+    }
 
     #[test]
     fn test_broken_parse_config() {

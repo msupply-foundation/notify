@@ -42,6 +42,8 @@ pub struct NotificationContext {
     pub body_template: TemplateDefinition,
     pub recipients: Vec<NotificationTarget>,
     pub template_data: serde_json::Value,
+    /// File attached to every event, e.g. a scheduled report's Excel file
+    pub attachment_id: Option<String>,
 }
 
 pub fn create_notification_events(
@@ -105,6 +107,7 @@ pub fn create_notification_events(
             notification_config_id: config_id.clone(),
             notification_type,
             retry_at: None,
+            attachment_id: notification.attachment_id.clone(),
             context: match serde_json::to_string(&tera_context.clone().into_json()) {
                 Ok(context) => Some(context),
                 Err(e) => {
@@ -270,6 +273,7 @@ mod test {
                     },
                 ],
                 template_data: serde_json::json!({}),
+                attachment_id: None,
             },
         );
 
@@ -323,6 +327,7 @@ mod test {
                     },
                 ],
                 template_data: serde_json::json!({}),
+                attachment_id: None,
             },
         );
 
@@ -356,6 +361,7 @@ mod test {
                 title_template: None,
                 body_template: TemplateDefinition::Template("{{bad_template}".to_string()),
                 recipients: vec![],
+                attachment_id: None,
                 template_data: serde_json::json!({}),
             },
         );
