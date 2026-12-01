@@ -12,10 +12,13 @@ import {
 import { RecipientsModal } from './RecipientsModal';
 import { BaseNotificationConfig } from '../../types';
 import {
+  MsupplyUsersQuery,
   RecipientListRowFragment,
   RecipientRowFragment,
   SqlRecipientListRowFragment,
 } from 'packages/system/src/Recipients/api/operations.generated';
+
+export type MsupplyUser = MsupplyUsersQuery['msupplyUsers'][number];
 
 const Button = ({ children, ...props }: PropsWithChildren<ButtonProps>) => (
   <button {...props}>{children}</button>
@@ -46,6 +49,7 @@ interface BaseNotificationAppBarProps<T> {
   recipientLists?: RecipientListRowFragment[];
   recipients?: RecipientRowFragment[];
   sqlRecipientLists?: SqlRecipientListRowFragment[];
+  msupplyUsers?: MsupplyUser[];
   draft: BaseNotificationConfig;
 }
 
@@ -54,6 +58,7 @@ export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
   recipientLists,
   recipients,
   sqlRecipientLists,
+  msupplyUsers,
   draft,
 }: BaseNotificationAppBarProps<T>) => {
   const t = useTranslation('system');
@@ -68,9 +73,13 @@ export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
   const selectedRecipients = (recipients ?? []).filter(recipient =>
     draft.recipientIds.includes(recipient.id)
   );
+  const selectedMsupplyUsers = (msupplyUsers ?? []).filter(user =>
+    draft.msupplyUserIds.includes(user.id)
+  );
   const selectedNames = [
     ...selectedSqlRecipientLists,
     ...selectedRecipientLists,
+    ...selectedMsupplyUsers,
     ...selectedRecipients,
   ]
     .map(r => r.name)
@@ -86,11 +95,13 @@ export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
             ...draft.recipientListIds,
             ...draft.recipientIds,
             ...draft.sqlRecipientListIds,
+            ...draft.msupplyUserIds,
           ]}
           setSelection={props => onUpdate(props as Partial<T>)}
           recipientLists={recipientLists ?? []}
           recipients={recipients ?? []}
           sqlRecipientLists={sqlRecipientLists ?? []}
+          msupplyUsers={msupplyUsers ?? []}
         />
       )}
       <Grid

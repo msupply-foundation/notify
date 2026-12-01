@@ -6,8 +6,8 @@ use repository::{
 };
 
 use crate::{
-    notification::enqueue::NotificationTarget, service_provider::ServiceContext,
-    sql_recipient_list::query::get_sql_recipients,
+    msupply_user::msupply_user_targets, notification::enqueue::NotificationTarget,
+    service_provider::ServiceContext, sql_recipient_list::query::get_sql_recipients,
 };
 
 use super::{query::NotificationConfig, ModifyNotificationConfigError};
@@ -47,6 +47,15 @@ pub fn get_notification_targets(
         .map(NotificationTarget::from)
         .collect();
     notification_targets.extend(recipients);
+
+    // mSupply users: email looked up now, so changes in mSupply are used
+    match msupply_user_targets(ctx, &notification_config.msupply_user_ids) {
+        Ok(targets) => notification_targets.extend(targets),
+        Err(e) => log::error!(
+            "Error getting mSupply user recipients: {}, skipping them",
+            e
+        ),
+    }
 
     // loop through all the sql recipient lists
     for sql_recipient_list_id in &notification_config.sql_recipient_list_ids {

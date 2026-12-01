@@ -1,4 +1,7 @@
-use chrono::{DateTime, Days, Months, Utc};
+use chrono::{
+    DateTime, Datelike, Days, LocalResult, Months, NaiveDate, NaiveDateTime, TimeZone, Utc,
+};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 use service::notification_filter::FilterSelection;
@@ -78,6 +81,9 @@ pub struct ScheduledNotificationPluginConfig {
     /// One Excel tab (or email) per picked value of this filter
     #[serde(default)]
     pub split_by_filter_id: Option<String>,
+    /// IANA time zone the schedule was set in, e.g. Pacific/Tongatapu (UTC if unset)
+    #[serde(default)]
+    pub schedule_time_zone: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -137,59 +143,81 @@ impl ScheduledNotificationPluginConfig {
         Ok(config)
     }
 
+    /// Next send at or after `now_utc`. Repeats are worked out in the admin's time
+    /// zone, so "08:00 on the last day" stays 08:00 local through daylight saving.
     pub fn next_due_date(
         &self,
         now_utc: DateTime<Utc>,
     ) -> Result<DateTime<Utc>, NotificationError> {
-        // Take the schedule_start_time and add the schedule_frequency to it
-        // First map the schedule_frequency to a chrono::Duration if the schedule_frequency is 'Days' or 'Weeks' or 'Months'
-        // Then add the duration to the schedule_start_time until we're past now
+        let tz: Tz = match &self.schedule_time_zone {
+            Some(name) => name.parse().unwrap_or_else(|_| {
+                log::warn!("Unknown time zone {} for {}, using UTC", name, self.title);
+                Tz::UTC
+            }),
+            None => Tz::UTC,
+        };
+        let start = self.schedule_start_time.with_timezone(&tz).naive_local();
+        let on_last_day = start.date() == last_day_of_month(start.year(), start.month());
 
-        match self.schedule_frequency.as_str() {
-            "weekly" => {
-                let mut next_due_date = self.schedule_start_time;
-                while next_due_date < now_utc {
-                    let option = next_due_date.checked_add_days(Days::new(7));
-                    next_due_date = match option {
-                        Some(d) => d,
-                        None => return Err(NotificationError::InvalidNextDueDate),
-                    };
-                }
-                return Ok(next_due_date);
+        let occurrence = |n: u32| -> Option<NaiveDateTime> {
+            let days = |per: u64| start.checked_add_days(Days::new(per * n as u64));
+            match self.schedule_frequency.as_str() {
+                "daily" => days(1),
+                "weekly" => days(7),
+                "fortnightly" => days(14),
+                "monthly" => add_months(start, n, on_last_day),
+                "quarterly" => add_months(start, n.checked_mul(3)?, on_last_day),
+                "yearly" => add_months(start, n.checked_mul(12)?, on_last_day),
+                _ => None,
             }
-            "daily" => {
-                let mut next_due_date = self.schedule_start_time;
-                while next_due_date < now_utc {
-                    let option = next_due_date.checked_add_days(Days::new(1));
-                    next_due_date = match option {
-                        Some(d) => d,
-                        None => return Err(NotificationError::InvalidNextDueDate),
-                    };
-                }
-                return Ok(next_due_date);
+        };
+
+        let mut n: u32 = 0;
+        loop {
+            let local = occurrence(n).ok_or(NotificationError::InvalidNextDueDate)?;
+            let due = local_to_utc(&tz, local).ok_or(NotificationError::InvalidNextDueDate)?;
+            if due >= now_utc {
+                return Ok(due);
             }
-            "monthly" => {
-                let mut look_forward = 1;
-                let mut next_due_date = self.schedule_start_time;
-                while next_due_date < now_utc {
-                    // Note: chrono automatically handles leap years and returns last day of the month if day isn't valid for that month
-                    // https://docs.rs/chrono/latest/chrono/naive/struct.NaiveDateTime.html#method.checked_add_months
-                    let option = self
-                        .schedule_start_time
-                        .checked_add_months(Months::new(look_forward));
-                    next_due_date = match option {
-                        Some(d) => d,
-                        None => return Err(NotificationError::InvalidNextDueDate),
-                    };
-                    look_forward += 1;
-                }
-                return Ok(next_due_date);
-            }
-            _ => {
-                return Err(NotificationError::InvalidNextDueDate);
-            }
+            n = n
+                .checked_add(1)
+                .ok_or(NotificationError::InvalidNextDueDate)?;
         }
     }
+}
+
+fn last_day_of_month(year: i32, month: u32) -> NaiveDate {
+    let (y, m) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    NaiveDate::from_ymd_opt(y, m, 1)
+        .and_then(|d| d.pred_opt())
+        .unwrap_or(NaiveDate::MIN)
+}
+
+/// Adds months to the start date, keeping its day where the month has it
+/// (31st -> 30 Apr -> 31 May), or the last day when the start was a last day
+fn add_months(start: NaiveDateTime, months: u32, on_last_day: bool) -> Option<NaiveDateTime> {
+    let moved = start.checked_add_months(Months::new(months))?;
+    if on_last_day {
+        return Some(last_day_of_month(moved.year(), moved.month()).and_time(start.time()));
+    }
+    Some(moved)
+}
+
+/// Local time to UTC: a time skipped by daylight saving moves an hour later,
+/// a repeated time takes the first one
+fn local_to_utc(tz: &Tz, local: NaiveDateTime) -> Option<DateTime<Utc>> {
+    let zoned = match tz.from_local_datetime(&local) {
+        LocalResult::Single(d) => d,
+        LocalResult::Ambiguous(first, _) => first,
+        LocalResult::None => tz
+            .from_local_datetime(&(local + chrono::Duration::hours(1)))
+            .earliest()?,
+    };
+    Some(zoned.with_timezone(&Utc))
 }
 
 #[cfg(test)]
@@ -434,6 +462,124 @@ mod test {
         assert_eq!(
             next_due_date.unwrap(),
             Utc.with_ymd_and_hms(2024, 03, 31, 7, 0, 0).unwrap()
+        );
+    }
+
+    fn schedule(
+        frequency: &str,
+        start: DateTime<Utc>,
+        tz: Option<&str>,
+    ) -> ScheduledNotificationPluginConfig {
+        ScheduledNotificationPluginConfig {
+            schedule_frequency: frequency.to_string(),
+            schedule_start_time: start,
+            schedule_time_zone: tz.map(|t| t.to_string()),
+            ..Default::default()
+        }
+    }
+
+    fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(y, m, d, h, min, 0).unwrap()
+    }
+
+    #[test]
+    fn test_fortnightly_quarterly_yearly() {
+        let start = utc(2026, 1, 15, 8, 0);
+        let after = |c: &ScheduledNotificationPluginConfig, now| c.next_due_date(now).unwrap();
+
+        let fortnightly = schedule("fortnightly", start, None);
+        assert_eq!(
+            after(&fortnightly, utc(2026, 1, 15, 8, 1)),
+            utc(2026, 1, 29, 8, 0)
+        );
+        assert_eq!(
+            after(&fortnightly, utc(2026, 2, 1, 0, 0)),
+            utc(2026, 2, 12, 8, 0)
+        );
+
+        let quarterly = schedule("quarterly", start, None);
+        assert_eq!(
+            after(&quarterly, utc(2026, 1, 16, 0, 0)),
+            utc(2026, 4, 15, 8, 0)
+        );
+        assert_eq!(
+            after(&quarterly, utc(2026, 8, 1, 0, 0)),
+            utc(2026, 10, 15, 8, 0)
+        );
+
+        let yearly = schedule("yearly", start, None);
+        assert_eq!(
+            after(&yearly, utc(2026, 1, 16, 0, 0)),
+            utc(2027, 1, 15, 8, 0)
+        );
+
+        assert!(schedule("hourly", start, None)
+            .next_due_date(start)
+            .is_err());
+    }
+
+    #[test]
+    fn test_monthly_month_ends() {
+        let after = |c: &ScheduledNotificationPluginConfig, now| c.next_due_date(now).unwrap();
+
+        // Started on a last day: always the last day
+        let last = schedule("monthly", utc(2026, 9, 30, 8, 0), None);
+        assert_eq!(
+            after(&last, utc(2026, 10, 1, 0, 0)),
+            utc(2026, 10, 31, 8, 0)
+        );
+        assert_eq!(
+            after(&last, utc(2026, 11, 1, 0, 0)),
+            utc(2026, 11, 30, 8, 0)
+        );
+        assert_eq!(after(&last, utc(2027, 2, 1, 0, 0)), utc(2027, 2, 28, 8, 0));
+
+        // Started on the 31st: last day of shorter months, back to the 31st after
+        let day31 = schedule("monthly", utc(2026, 1, 31, 8, 0), None);
+        assert_eq!(after(&day31, utc(2026, 2, 1, 0, 0)), utc(2026, 2, 28, 8, 0));
+        assert_eq!(after(&day31, utc(2026, 3, 1, 0, 0)), utc(2026, 3, 31, 8, 0));
+
+        // Started on the 15th: stays on the 15th
+        let day15 = schedule("monthly", utc(2026, 1, 15, 8, 0), None);
+        assert_eq!(
+            after(&day15, utc(2026, 2, 16, 0, 0)),
+            utc(2026, 3, 15, 8, 0)
+        );
+    }
+
+    #[test]
+    fn test_time_zone() {
+        let after = |c: &ScheduledNotificationPluginConfig, now| c.next_due_date(now).unwrap();
+
+        // 31 Oct 08:00 in Tonga (UTC+13) is 30 Oct 19:00 UTC. It's the last day
+        // locally, so the next send is 30 Nov 08:00 Tonga time, not 1 Dec
+        let tonga = schedule(
+            "monthly",
+            utc(2026, 10, 30, 19, 0),
+            Some("Pacific/Tongatapu"),
+        );
+        assert_eq!(
+            after(&tonga, utc(2026, 11, 1, 0, 0)),
+            utc(2026, 11, 29, 19, 0)
+        );
+
+        // Daily 08:00 in Auckland stays 08:00 local when daylight saving starts
+        // (27 Sep 2026): 20:00 UTC before, 19:00 UTC after
+        let auckland = schedule("daily", utc(2026, 9, 24, 20, 0), Some("Pacific/Auckland"));
+        assert_eq!(
+            after(&auckland, utc(2026, 9, 25, 0, 0)),
+            utc(2026, 9, 25, 20, 0)
+        );
+        assert_eq!(
+            after(&auckland, utc(2026, 9, 27, 0, 0)),
+            utc(2026, 9, 27, 19, 0)
+        );
+
+        // An unknown time zone falls back to UTC
+        let unknown = schedule("daily", utc(2026, 1, 1, 8, 0), Some("Not/AZone"));
+        assert_eq!(
+            after(&unknown, utc(2026, 1, 1, 9, 0)),
+            utc(2026, 1, 2, 8, 0)
         );
     }
 }

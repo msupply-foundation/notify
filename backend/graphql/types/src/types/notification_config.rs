@@ -74,6 +74,25 @@ impl NotificationConfigNode {
         }))
     }
 
+    /// mSupply users picked as recipients (their email is looked up at each send)
+    pub async fn msupply_user_ids(&self) -> &[String] {
+        &self.row().msupply_user_ids
+    }
+
+    /// When it next sends (scheduled notifications)
+    pub async fn next_due_datetime(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.row()
+            .next_due_datetime
+            .map(|d| chrono::DateTime::from_naive_utc_and_offset(d, chrono::Utc))
+    }
+
+    /// When it last ran
+    pub async fn last_run_datetime(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.row()
+            .last_run_datetime
+            .map(|d| chrono::DateTime::from_naive_utc_and_offset(d, chrono::Utc))
+    }
+
     pub async fn audit_logs(
         &self,
         ctx: &Context<'_>,

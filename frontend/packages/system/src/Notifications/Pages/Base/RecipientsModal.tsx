@@ -19,18 +19,21 @@ import {
   RecipientListRowFragment,
   SqlRecipientListRowFragment,
 } from '../../../Recipients/api/operations.generated';
+import { MsupplyUser } from './BaseNotificationAppBar';
 
 interface RecipientsModalProps {
   isOpen: boolean;
   recipients: RecipientRowFragment[];
   recipientLists: RecipientListRowFragment[];
   sqlRecipientLists: SqlRecipientListRowFragment[];
+  msupplyUsers: MsupplyUser[];
   initialSelectedIds: string[];
   onClose: () => void;
   setSelection: (input: {
     recipientIds: string[];
     recipientListIds: string[];
     sqlRecipientListIds: string[];
+    msupplyUserIds: string[];
   }) => void;
 }
 
@@ -39,6 +42,9 @@ enum RecipientOptionType {
   Email = 'email',
   Heading = 'heading',
   List = 'list',
+  MsupplyUser = 'msupplyUser',
+  // An mSupply user with no email: shown, can't be picked
+  NoEmail = 'noEmail',
 }
 
 interface RecipientOption {
@@ -52,6 +58,7 @@ export const RecipientsModal: FC<RecipientsModalProps> = ({
   recipientLists,
   recipients,
   sqlRecipientLists,
+  msupplyUsers,
   isOpen,
   initialSelectedIds,
   onClose,
@@ -90,6 +97,22 @@ export const RecipientsModal: FC<RecipientsModalProps> = ({
         type: RecipientOptionType.List,
       })),
       {
+        id: 'msupplyUsers-heading',
+        name: `--- ${t('label.msupply-users')} ---`,
+        detail: '',
+        type: RecipientOptionType.Heading,
+      },
+      ...msupplyUsers.map(u => ({
+        id: u.id,
+        name: u.name,
+        detail: u.email
+          ? [u.email, u.stores].filter(Boolean).join(' · ')
+          : t('message.msupply-user-no-email'),
+        type: u.email
+          ? RecipientOptionType.MsupplyUser
+          : RecipientOptionType.NoEmail,
+      })),
+      {
         id: 'recipients-heading',
         name: `--- ${t('recipients', { ns: 'host' })} ---`,
         detail: '',
@@ -105,7 +128,7 @@ export const RecipientsModal: FC<RecipientsModalProps> = ({
             : RecipientOptionType.Email,
       })),
     ],
-    [recipients, recipientLists]
+    [recipients, recipientLists, sqlRecipientLists, msupplyUsers]
   );
 
   const onChangeSelectedRecipients = (ids: string[]) => {
@@ -120,6 +143,9 @@ export const RecipientsModal: FC<RecipientsModalProps> = ({
       ),
       sqlRecipientListIds: selectedIds.filter(id =>
         sqlRecipientLists.some(r => r.id === id)
+      ),
+      msupplyUserIds: selectedIds.filter(id =>
+        msupplyUsers.some(u => u.id === id && !!u.email)
       ),
     });
     onClose();
@@ -179,7 +205,10 @@ export const RecipientsModal: FC<RecipientsModalProps> = ({
             filterPlaceholder={t('placeholder.search')}
             width={modalWidth - 50}
             height={modalHeight - 300}
-            getOptionDisabled={o => o.type === RecipientOptionType.Heading}
+            getOptionDisabled={o =>
+              o.type === RecipientOptionType.Heading ||
+              o.type === RecipientOptionType.NoEmail
+            }
             defaultSelection={options.filter(o =>
               initialSelectedIds.includes(o.id)
             )}

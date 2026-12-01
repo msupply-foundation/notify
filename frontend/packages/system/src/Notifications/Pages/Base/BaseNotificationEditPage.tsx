@@ -33,6 +33,7 @@ import { BaseNotificationConfig } from '../../types';
 import { BaseNotificationAppBar } from './BaseNotificationAppBar';
 import { NotificationDetailPanel } from './NotificationDetailPanel';
 import {
+  useMsupplyUsers,
   useRecipientLists,
   useRecipients,
   useSqlRecipientLists,
@@ -80,6 +81,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
   const { data: recipients } = useRecipients({ first: 1000 });
   const { data: recipientLists } = useRecipientLists({ first: 1000 });
   const { data: sqlRecipientLists } = useSqlRecipientLists({ first: 1000 });
+  const { data: msupplyUsers } = useMsupplyUsers();
 
   const { mutateAsync: duplicate } = useDuplicateNotificationConfig();
 
@@ -200,6 +202,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
               recipientLists={recipientLists?.nodes ?? []}
               recipients={recipients?.nodes ?? []}
               sqlRecipientLists={sqlRecipientLists?.nodes ?? []}
+              msupplyUsers={msupplyUsers ?? []}
             />
           </AppBarContentPortal>
           <Grid flexDirection="column" display="flex" gap={2} width={'100%'}>

@@ -173,5 +173,11 @@
   "message.preview-no-data": "No data",
   "label.row-count": "{{count}} rows",
   "message.preview-no-rows": "No rows. In an Excel report this tab says \"No data for this report period\".",
-  "message.test-sent": "Test sent to {{address}} only. Recipients were not emailed and the next send hasn't changed."
+  "message.test-sent": "Test sent to {{address}} only. Recipients were not emailed and the next send hasn't changed.",
+  "label.msupply-users": "mSupply users",
+  "message.msupply-user-no-email": "No email in mSupply, can't be sent to",
+  "label.first-send": "First send",
+  "label.repeats": "Repeats",
+  "message.schedule-other-time-zone": "This schedule was set in {{timeZone}}. Changing the date, time or repeat will set it to your time zone.",
+  "label.next-send": "Next send"
 }

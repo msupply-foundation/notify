@@ -77,7 +77,8 @@ export const ScheduledNotificationEditPage = () => {
     // no recipients selected
     (!draft.recipientListIds.length &&
       !draft.recipientIds.length &&
-      !draft.sqlRecipientListIds.length);
+      !draft.sqlRecipientListIds.length &&
+      !draft.msupplyUserIds.length);
 
   return (
     <BaseNotificationEditPage

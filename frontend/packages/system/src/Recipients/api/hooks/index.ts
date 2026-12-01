@@ -6,6 +6,7 @@ export * from './useDeleteRecipient';
 export * from './useCreateRecipientList';
 export * from './useCreateSqlRecipientList';
 export * from './useRecipientLists';
+export * from './useMsupplyUsers';
 export * from './useSqlRecipientLists';
 export * from './useUpdateRecipientList';
 export * from './useUpdateSqlRecipientList';

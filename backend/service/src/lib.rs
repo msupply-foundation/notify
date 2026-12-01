@@ -8,6 +8,7 @@ pub mod datasource;
 pub mod email;
 pub mod log_service;
 pub mod login;
+pub mod msupply_user;
 pub mod notification;
 pub mod notification_config;
 pub mod notification_event;

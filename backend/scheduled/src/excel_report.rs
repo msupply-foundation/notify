@@ -216,9 +216,18 @@ pub fn process_excel_report(
     notification_config: &NotificationConfig,
     config: &ScheduledNotificationPluginConfig,
     all_params: Vec<HashMap<String, Value>>,
+    report_filters: &ReportFilters,
     now: NaiveDateTime,
 ) -> Result<ExcelRunResult, NotificationError> {
-    match build_excel_report(ctx, notification_config, config, all_params, now, true)? {
+    match build_excel_report(
+        ctx,
+        notification_config,
+        config,
+        all_params,
+        report_filters,
+        now,
+        true,
+    )? {
         ExcelBuildResult::Skipped(reason) => Ok(ExcelRunResult::Skipped(reason)),
         ExcelBuildResult::Failed { reason, recipients } => {
             log::error!("Not sending {}: {}", config.title, reason);

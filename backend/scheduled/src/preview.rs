@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDateTime, TimeZone, Utc};
 use serde_json::Value;
 use service::{
     notification::enqueue::{
@@ -20,6 +20,7 @@ use tera::{Context, Tera};
 use crate::{
     excel::ReportTab,
     excel_report::{build_excel_report, send_excel_report, ExcelBuildResult},
+    filters::{apply_to_parameter_sets, resolve_report_filters, ReportFilters},
     parse::{ReportOutput, ScheduledNotificationPluginConfig},
     query::{get_notification_query_results, NotificationQueryResult},
     NotificationError,
@@ -63,16 +64,21 @@ fn render(
     Tera::one_off(template, &context, false).map_err(|e| format!("Template error: {:?}", e))
 }
 
+/// Parameter sets with the report's filters applied, as a real send would
 fn parameter_sets(
     ctx: &ServiceContext,
     notification_config: &NotificationConfig,
-) -> Result<Vec<HashMap<String, Value>>, String> {
+    config: &ScheduledNotificationPluginConfig,
+    now: NaiveDateTime,
+) -> Result<(Vec<HashMap<String, Value>>, ReportFilters), String> {
     let mut sets = get_notification_parameters(ctx, notification_config)
         .map_err(|e| format!("Failed to fetch parameters: {:?}", e))?;
     if sets.is_empty() {
         sets.push(HashMap::new());
     }
-    Ok(sets)
+    let filters = resolve_report_filters(ctx, config, Utc.from_utc_datetime(&now))?;
+    let sets = apply_to_parameter_sets(sets, &filters);
+    Ok((sets, filters))
 }
 
 /// What the notification would send now, without sending it
@@ -84,7 +90,7 @@ pub fn preview_scheduled_notification(
     let config =
         ScheduledNotificationPluginConfig::from_string(&notification_config.configuration_data)?;
     let mut preview = Preview::default();
-    let sets = match parameter_sets(ctx, notification_config) {
+    let (sets, report_filters) = match parameter_sets(ctx, notification_config, &config, now) {
         Ok(sets) => sets,
         Err(e) => {
             preview.error = Some(e);
@@ -93,7 +99,15 @@ pub fn preview_scheduled_notification(
     };
 
     if config.output == ReportOutput::Excel {
-        match build_excel_report(ctx, notification_config, &config, sets, now, false)? {
+        match build_excel_report(
+            ctx,
+            notification_config,
+            &config,
+            sets,
+            &report_filters,
+            now,
+            false,
+        )? {
             ExcelBuildResult::Built(build) => {
                 let first = build.recipients.first();
                 let subject = render(&config.subject_template, &build.template_data, first);
@@ -179,12 +193,20 @@ pub fn send_test_scheduled_notification(
     let config =
         ScheduledNotificationPluginConfig::from_string(&notification_config.configuration_data)
             .map_err(|e| format!("{:?}", e))?;
-    let sets = parameter_sets(ctx, notification_config)?;
+    let (sets, report_filters) = parameter_sets(ctx, notification_config, &config, now)?;
     let subject = format!("{}{}", TEST_SUBJECT_PREFIX, config.subject_template);
 
     if config.output == ReportOutput::Excel {
-        return match build_excel_report(ctx, notification_config, &config, sets, now, false)
-            .map_err(|e| format!("{:?}", e))?
+        return match build_excel_report(
+            ctx,
+            notification_config,
+            &config,
+            sets,
+            &report_filters,
+            now,
+            false,
+        )
+        .map_err(|e| format!("{:?}", e))?
         {
             ExcelBuildResult::Built(build) => {
                 // Fail now rather than queue an email that can't be rendered

@@ -45,6 +45,7 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   recipientListIds: [],
   recipientIds: [],
   sqlRecipientListIds: [],
+  msupplyUserIds: [],
   parameters: '[]',
   parameterQueryId: null,
   parsedParameters: [],
@@ -62,6 +63,7 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   tabNameParameter: null,
   filterSelections: {},
   splitByFilterId: null,
+  scheduleTimeZone: null,
   status: ConfigStatus.Disabled,
 };
 
@@ -89,6 +91,7 @@ export function buildScheduledNotificationInputs(
     recipientIds: config.recipientIds,
     recipientListIds: config.recipientListIds,
     sqlRecipientListIds: config.sqlRecipientListIds,
+    msupplyUserIds: config.msupplyUserIds,
     nextDueDatetime: config.nextDueDatetime,
   };
   return {

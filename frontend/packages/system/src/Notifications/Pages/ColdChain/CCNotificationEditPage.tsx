@@ -44,6 +44,7 @@ const createCCNotification = (
   recipientListIds: seed?.recipientListIds ?? [],
   status: seed?.status ?? ConfigStatus.Disabled,
   sqlRecipientListIds: seed?.sqlRecipientListIds ?? [],
+  msupplyUserIds: seed?.msupplyUserIds ?? [],
   parameters: seed?.parameters ?? '[{}]',
   parsedParameters: seed?.parsedParameters ?? [],
   requiredParameters: seed?.requiredParameters ?? [],
@@ -97,7 +98,8 @@ export const CCNotificationEditPage = () => {
     // no recipients selected
     (!draft.recipientListIds.length &&
       !draft.recipientIds.length &&
-      !draft.sqlRecipientListIds.length);
+      !draft.sqlRecipientListIds.length &&
+      !draft.msupplyUserIds.length);
 
   return (
     <BaseNotificationEditPage

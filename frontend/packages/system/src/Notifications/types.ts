@@ -45,6 +45,7 @@ type BaseConfig = Pick<
   | 'recipientIds'
   | 'recipientListIds'
   | 'sqlRecipientListIds'
+  | 'msupplyUserIds'
 >;
 
 export interface BaseNotificationConfig extends BaseConfig {
@@ -86,6 +87,8 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   filterSelections: Record<string, FilterSelection>;
   /** One Excel tab (or email) per picked value of this filter */
   splitByFilterId: string | null;
+  /** IANA time zone the schedule was set in, e.g. Pacific/Tongatapu */
+  scheduleTimeZone: string | null;
 }
 
 export type ScheduledOutput = 'message' | 'excel';

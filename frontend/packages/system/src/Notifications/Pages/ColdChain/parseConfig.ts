@@ -46,6 +46,7 @@ export const defaultCCNotification: CCNotification = {
   recipientListIds: [],
   recipientIds: [],
   sqlRecipientListIds: [],
+  msupplyUserIds: [],
   parameters: '[]',
   parsedParameters: [],
   highTemp: true,
@@ -85,6 +86,7 @@ export function buildColdChainNotificationInputs(config: CCNotification): {
     recipientIds: config.recipientIds,
     recipientListIds: config.recipientListIds,
     sqlRecipientListIds: config.sqlRecipientListIds,
+    msupplyUserIds: config.msupplyUserIds,
   };
 
   return {
