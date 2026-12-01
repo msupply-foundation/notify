@@ -78,4 +78,21 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   requiredQueryIds: string[];
   /** Who is told when this report fails; the server default when empty */
   failureAlertEmail: string | null;
+  output: ScheduledOutput;
+  fileNameDateFormat: FileNameDateFormat;
+  fileNameDatePosition: 'start' | 'end';
+  tabNameParameter: string | null;
+  /** What's picked for each report filter, by filter id */
+  filterSelections: Record<string, FilterSelection>;
+  /** One Excel tab (or email) per picked value of this filter */
+  splitByFilterId: string | null;
+}
+
+export type ScheduledOutput = 'message' | 'excel';
+export type FileNameDateFormat = '' | 'DD-MM-YYYY' | 'YYYY-MM-DD' | 'MMM YYYY';
+
+/** Picks for one report filter; `all` is worked out again at each send */
+export interface FilterSelection {
+  all: boolean;
+  values: string[];
 }

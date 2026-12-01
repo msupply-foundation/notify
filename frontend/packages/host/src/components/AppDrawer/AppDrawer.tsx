@@ -25,6 +25,7 @@ import {
   MessagesIcon,
   PersonSearchIcon,
   SearchIcon,
+  FilterIcon,
   ListIcon,
 } from '@notify-frontend/common';
 import { AppRoute, ExternalURL } from '@notify-frontend/config';
@@ -221,6 +222,13 @@ export const AppDrawer: React.FC = () => {
               to={RouteBuilder.create(AppRoute.Queries).build()}
               icon={<SearchIcon fontSize="small" color="primary" />}
               text={t('label.queries')}
+            />
+            <AppNavLink
+              to={RouteBuilder.create(AppRoute.Queries)
+                .addPart(AppRoute.Filters)
+                .build()}
+              icon={<FilterIcon fontSize="small" color="primary" />}
+              text={t('label.report-filters')}
             />
             <AppNavLink
               to={AppRoute.UserAccounts}

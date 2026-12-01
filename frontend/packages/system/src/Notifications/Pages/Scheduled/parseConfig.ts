@@ -55,6 +55,12 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   notificationQueryIds: [],
   requiredQueryIds: [],
   failureAlertEmail: null,
+  output: 'message',
+  fileNameDateFormat: 'YYYY-MM-DD',
+  fileNameDatePosition: 'end',
+  tabNameParameter: null,
+  filterSelections: {},
+  splitByFilterId: null,
   status: ConfigStatus.Disabled,
 };
 

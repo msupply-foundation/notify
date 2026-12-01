@@ -9,7 +9,10 @@ use repository::{test_db::get_test_db_settings, StorageConnectionManager};
 use crate::{
     datasource::DatasourceServiceTrait,
     datasource::QueryResult,
-    email::{send::EmailSendError, EmailServiceError, EmailServiceTrait},
+    email::{
+        send::{EmailAttachment, EmailSendError},
+        EmailServiceError, EmailServiceTrait,
+    },
     service_provider::{ServiceContext, ServiceProvider},
     settings::{MailSettings, ServerSettings, Settings, TelegramSettings},
 };
@@ -86,6 +89,7 @@ impl EmailServiceTrait for MockEmailService {
         _subject: String,
         _html_body: String,
         _text_body: String,
+        _attachment: Option<EmailAttachment>,
     ) -> Result<(), EmailSendError> {
         Ok(())
     }

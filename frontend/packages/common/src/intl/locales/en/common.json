@@ -198,5 +198,6 @@
   "label.parameters": "Parameters",
   "label.reference-name": "Reference Name",
   "label.notification-type": "Notification Type",
-  "label.required": "Required"
+  "label.required": "Required",
+  "label.report-filters": "Report filters"
 }

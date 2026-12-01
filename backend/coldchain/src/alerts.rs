@@ -85,6 +85,7 @@ pub fn queue_temperature_alert(
         title_template,
         body_template,
         recipients,
+        attachment_id: None,
         template_data: serde_json::to_value(alert).map_err(|e| {
             notification::NotificationServiceError::InternalError(format!(
                 "Error serializing template data: {}",

@@ -73,6 +73,17 @@ export const ListView = ({}: ListViewProps) => {
         sortable: false,
       },
       {
+        key: 'attachmentFileName',
+        label: 'label.attachment',
+        sortable: false,
+        Cell: props => (
+          <TruncatedTextField
+            text={props.rowData.attachmentFileName ?? ''}
+            maxLength={30}
+          />
+        ),
+      },
+      {
         key: 'errorMessage',
         label: 'error',
         sortable: true,

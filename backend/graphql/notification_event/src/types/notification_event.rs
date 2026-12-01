@@ -4,7 +4,7 @@ use graphql_core::simple_generic_errors::NodeError;
 use graphql_core::{loader::NotificationConfigLoader, ContextExt};
 
 use graphql_types::types::{NotificationConfigNode, NotificationTypeNode};
-use repository::NotificationEvent;
+use repository::{NotificationAttachmentRowRepository, NotificationEvent};
 use service::ListResult;
 use util::usize_to_u32;
 
@@ -76,6 +76,15 @@ impl NotificationEventNode {
 
     pub async fn context(&self) -> Option<String> {
         self.row().context.to_owned()
+    }
+
+    /// Name of the file attached to this event, e.g. a scheduled report's Excel file
+    pub async fn attachment_file_name(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        let Some(id) = &self.row().attachment_id else {
+            return Ok(None);
+        };
+        let connection = ctx.get_connection_manager().connection()?;
+        Ok(NotificationAttachmentRowRepository::new(&connection).find_file_name_by_id(id)?)
     }
 
     pub async fn notification_config(
