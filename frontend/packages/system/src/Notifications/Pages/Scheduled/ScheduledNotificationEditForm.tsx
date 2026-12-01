@@ -13,6 +13,12 @@ import { ScheduledNotification } from '../../types';
 import { SqlQuerySelector } from '../../components';
 import { useNotificationQueries } from 'packages/system/src/Queries/api';
 import { validateTemplate } from './tera';
+import {
+  browserTimeZone,
+  repeatOptions,
+  scheduleSummary,
+  utcOffsetLabel,
+} from './scheduleOptions';
 
 type ScheduledNotificationEditFormProps = {
   onUpdate: (patch: Partial<ScheduledNotification>) => void;
@@ -50,6 +56,9 @@ export const ScheduledNotificationEditForm = ({
   queryParams.first = 1000; // Set a high limit to ensure all queries are fetched, if we end up with over 1000 queries we'll need a new solution, or if this is too slow...
 
   const { data, isLoading } = useNotificationQueries(queryParams);
+
+  const startTime = new Date(draft.scheduleStartTime);
+  const timeZone = draft.scheduleTimeZone ?? browserTimeZone();
   const queries = data?.nodes ?? [];
 
   return (
@@ -127,17 +136,28 @@ export const ScheduledNotificationEditForm = ({
         />
       </Box>
       <FormRow title={t('label.schedule')}>
-        <Typography sx={{ fontSize: '10px' }}>Starting From</Typography>
-        <DateTimeInput
-          onChange={d =>
-            onUpdate({
-              scheduleStartTime:
-                d as ScheduledNotification['scheduleStartTime'],
-            })
-          }
-          date={draft.scheduleStartTime}
-        />
-        <Typography sx={{ fontSize: '10px', paddingTop: 1 }}>Repeat</Typography>
+        <Typography sx={{ fontSize: '10px' }}>
+          {t('label.first-send')}
+        </Typography>
+        <Box display="flex" alignItems="center" gap={1}>
+          <DateTimeInput
+            onChange={d =>
+              onUpdate({
+                scheduleStartTime:
+                  d as ScheduledNotification['scheduleStartTime'],
+                // Repeats are worked out in the time zone the schedule is set in
+                scheduleTimeZone: browserTimeZone(),
+              })
+            }
+            date={draft.scheduleStartTime}
+          />
+          <Typography sx={{ fontSize: '12px' }}>
+            {timeZone} ({utcOffsetLabel(startTime)})
+          </Typography>
+        </Box>
+        <Typography sx={{ fontSize: '10px', paddingTop: 1 }}>
+          {t('label.repeats')}
+        </Typography>
         <Select
           value={draft.scheduleFrequency}
           disabled={false}
@@ -145,14 +165,22 @@ export const ScheduledNotificationEditForm = ({
             onUpdate({
               scheduleFrequency: e.target
                 .value as ScheduledNotification['scheduleFrequency'],
+              scheduleTimeZone: browserTimeZone(),
             })
           }
-          options={[
-            { label: t('label.daily'), value: 'daily' },
-            { label: t('label.weekly'), value: 'weekly' },
-            { label: t('label.monthly'), value: 'monthly' },
-          ]}
+          options={repeatOptions(startTime)}
         />
+        <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
+          {scheduleSummary(draft.scheduleFrequency, startTime, timeZone)}
+        </Typography>
+        {!!draft.scheduleTimeZone &&
+          draft.scheduleTimeZone !== browserTimeZone() && (
+            <Typography sx={{ fontSize: '12px', color: 'warning.main' }}>
+              {t('message.schedule-other-time-zone', {
+                timeZone: draft.scheduleTimeZone,
+              })}
+            </Typography>
+          )}
       </FormRow>
     </Box>
   );

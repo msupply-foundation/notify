@@ -9,6 +9,9 @@ fragment NotificationConfigRow on NotificationConfigNode {
   recipientIds
   recipientListIds
   sqlRecipientListIds
+  msupplyUserIds
+  nextDueDatetime
+  lastRunDatetime
 }
 
 query NotificationConfigs(
@@ -50,7 +53,9 @@ mutation deleteNotificationConfig($id: String!) {
   }
 }
 
-mutation duplicateNotificationConfig($input: DuplicateNotificationConfigInput!) {
+mutation duplicateNotificationConfig(
+  $input: DuplicateNotificationConfigInput!
+) {
   duplicateNotificationConfig(input: $input) {
     ... on NotificationConfigNode {
       ...NotificationConfigRow

@@ -45,6 +45,7 @@ type BaseConfig = Pick<
   | 'recipientIds'
   | 'recipientListIds'
   | 'sqlRecipientListIds'
+  | 'msupplyUserIds'
 >;
 
 export interface BaseNotificationConfig extends BaseConfig {
@@ -76,4 +77,6 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   bodyTemplate: string;
   notificationQueryIds: string[];
   requiredQueryIds: string[];
+  /** IANA time zone the schedule was set in, e.g. Pacific/Tongatapu */
+  scheduleTimeZone: string | null;
 }

@@ -224,3 +224,12 @@ query testSqlRecipientListQuery($sqlQuery: String, $params: String) {
     }
   }
 }
+
+query MsupplyUsers {
+  msupplyUsers {
+    id
+    name
+    email
+    stores
+  }
+}

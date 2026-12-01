@@ -16,7 +16,7 @@ import {
 import { useEditModal, useQueryParamsState } from '@common/hooks';
 import { NotificationConfigRowFragment, useNotificationConfigs } from '../api';
 import { useDeleteNotificationConfig } from '../api/hooks/useDeleteNotificationConfig';
-import { ConfigKind, useNavigate } from '@notify-frontend/common';
+import { ConfigKind, ConfigStatus, useNavigate } from '@notify-frontend/common';
 import { configRoute } from '../navigate';
 import { CreateNotificationModal } from '../Pages/CreateNotificationModal';
 
@@ -62,6 +62,12 @@ export const ListView = ({ kind }: ListViewProps) => {
         Cell: props => (
           <Typography>{t(`config-status.${props.rowData.status}`)}</Typography>
         ),
+      },
+      {
+        key: 'nextDueDatetime',
+        label: 'label.next-send',
+        sortable: false,
+        Cell: props => <Typography>{formatNextSend(props.rowData)}</Typography>,
       },
       'selection',
     ],
@@ -128,4 +134,18 @@ export const ListView = ({ kind }: ListViewProps) => {
       </TableProvider>
     </>
   );
+};
+
+// Only scheduled notifications that are switched on have a next send
+const formatNextSend = (row: NotificationConfigRowFragment): string => {
+  if (row.kind !== ConfigKind.Scheduled || row.status !== ConfigStatus.Enabled)
+    return '—';
+  if (!row.nextDueDatetime) return '—';
+  return new Date(row.nextDueDatetime).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };

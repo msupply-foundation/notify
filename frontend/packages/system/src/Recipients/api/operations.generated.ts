@@ -139,6 +139,11 @@ export type TestSqlRecipientListQueryQueryVariables = Types.Exact<{
 
 export type TestSqlRecipientListQueryQuery = { __typename: 'FullQuery', testSqlRecipientListQuery: { __typename: 'RecipientConnector', totalCount: number, nodes: Array<{ __typename: 'RecipientNode', id: string, name: string, toAddress: string, notificationType: Types.NotificationTypeNode }> } };
 
+export type MsupplyUsersQueryVariables = Types.Exact<{ [key: string]: never; }>;
+
+
+export type MsupplyUsersQuery = { __typename: 'FullQuery', msupplyUsers: Array<{ __typename: 'MsupplyUserNode', id: string, name: string, email?: string | null, stores: string }> };
+
 export const BasicRecipientRowFragmentDoc = gql`
     fragment BasicRecipientRow on RecipientNode {
   id
@@ -371,6 +376,16 @@ export const TestSqlRecipientListQueryDocument = gql`
   }
 }
     ${BasicRecipientRowFragmentDoc}`;
+export const MsupplyUsersDocument = gql`
+    query MsupplyUsers {
+  msupplyUsers {
+    id
+    name
+    email
+    stores
+  }
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -429,6 +444,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     testSqlRecipientListQuery(variables?: TestSqlRecipientListQueryQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<TestSqlRecipientListQueryQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<TestSqlRecipientListQueryQuery>(TestSqlRecipientListQueryDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'testSqlRecipientListQuery', 'query');
+    },
+    MsupplyUsers(variables?: MsupplyUsersQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<MsupplyUsersQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<MsupplyUsersQuery>(MsupplyUsersDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'MsupplyUsers', 'query');
     }
   };
 }

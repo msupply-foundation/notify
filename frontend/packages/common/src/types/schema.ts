@@ -369,6 +369,11 @@ export type FullQuery = {
   logout: LogoutResponse;
   logs: LogResponse;
   me: UserResponse;
+  /**
+   * Active mSupply users, from the mSupply datasource; users without an
+   * email can't be sent to
+   */
+  msupplyUsers: Array<MsupplyUserNode>;
   notificationConfigs: NotificationConfigsResponse;
   notificationEvents: NotificationEventsResponse;
   notificationQueries: NotificationQueriesResponse;
@@ -593,6 +598,15 @@ export type ModifyRecipientListResponse = RecipientListNode;
 
 export type ModifySqlRecipientListResponse = SqlRecipientListNode;
 
+export type MsupplyUserNode = {
+  __typename: 'MsupplyUserNode';
+  email?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  /** Stores the user can log in to, comma separated */
+  stores: Scalars['String']['output'];
+};
+
 export type NoRefreshTokenProvided = RefreshTokenErrorInterface & {
   __typename: 'NoRefreshTokenProvided';
   description: Scalars['String']['output'];
@@ -633,6 +647,12 @@ export type NotificationConfigNode = {
   configurationData: Scalars['String']['output'];
   id: Scalars['String']['output'];
   kind: ConfigKind;
+  /** When it last ran */
+  lastRunDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /** mSupply users picked as recipients (their email is looked up at each send) */
+  msupplyUserIds: Array<Scalars['String']['output']>;
+  /** When it next sends (scheduled notifications) */
+  nextDueDatetime?: Maybe<Scalars['DateTime']['output']>;
   parameterQueryId?: Maybe<Scalars['String']['output']>;
   parameters: Scalars['String']['output'];
   recipientIds: Array<Scalars['String']['output']>;
@@ -950,6 +970,7 @@ export type TokenExpired = RefreshTokenErrorInterface & {
 export type UpdateNotificationConfigInput = {
   configurationData?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['String']['input'];
+  msupplyUserIds?: InputMaybe<Array<Scalars['String']['input']>>;
   nextDueDatetime?: InputMaybe<Scalars['DateTime']['input']>;
   parameterQueryId?: InputMaybe<Scalars['String']['input']>;
   parameters?: InputMaybe<Scalars['String']['input']>;

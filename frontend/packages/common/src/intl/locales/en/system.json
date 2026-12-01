@@ -108,5 +108,11 @@
   "label.schedule": "Schedule",
   "messages.confirm-duplicate": "Do you want to make a copy of this configuration?",
   "button.edit-notification-config": "Edit Notification Config",
-  "messages.no-events-matching-status": "No events found"
+  "messages.no-events-matching-status": "No events found",
+  "label.msupply-users": "mSupply users",
+  "message.msupply-user-no-email": "No email in mSupply, can't be sent to",
+  "label.first-send": "First send",
+  "label.repeats": "Repeats",
+  "message.schedule-other-time-zone": "This schedule was set in {{timeZone}}. Changing the date, time or repeat will set it to your time zone.",
+  "label.next-send": "Next send"
 }
