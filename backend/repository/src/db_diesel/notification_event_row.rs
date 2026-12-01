@@ -39,6 +39,7 @@ table! {
         send_attempts -> Integer,
         error_message -> Nullable<Text>,
         context -> Nullable<Text>,
+        attachment_id -> Nullable<Text>,
     }
 }
 
@@ -71,6 +72,7 @@ pub struct NotificationEventRow {
     pub send_attempts: i32,
     pub error_message: Option<String>,
     pub context: Option<String>, // JSON object, the tera context for the event
+    pub attachment_id: Option<String>,
 }
 
 pub struct NotificationEventRowRepository<'a> {

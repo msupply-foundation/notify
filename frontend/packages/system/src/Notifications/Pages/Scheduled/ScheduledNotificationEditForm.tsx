@@ -9,10 +9,15 @@ import {
   useQueryParamsState,
   useTranslation,
 } from '@notify-frontend/common';
-import { ScheduledNotification } from '../../types';
+import {
+  FileNameDateFormat,
+  ScheduledNotification,
+  ScheduledOutput,
+} from '../../types';
 import { SqlQuerySelector } from '../../components';
 import { useNotificationQueries } from 'packages/system/src/Queries/api';
 import { validateTemplate } from './tera';
+import { excelFileName } from './excelFileName';
 
 type ScheduledNotificationEditFormProps = {
   onUpdate: (patch: Partial<ScheduledNotification>) => void;
@@ -52,8 +57,100 @@ export const ScheduledNotificationEditForm = ({
   const { data, isLoading } = useNotificationQueries(queryParams);
   const queries = data?.nodes ?? [];
 
+  // Parameter names across all parameter sets, for naming tabs
+  const parameterNames = Array.from(
+    new Set(
+      (Array.isArray(draft.parsedParameters) ? draft.parsedParameters : [])
+        .flatMap(set => Object.keys(set ?? {}))
+        .concat(draft.requiredParameters ?? [])
+    )
+  );
+
   return (
     <Box paddingTop={1} width={'100%'} paddingRight={'14px'}>
+      <FormRow title={t('label.what-to-send')}>
+        <Select
+          value={draft.output}
+          onChange={e =>
+            onUpdate({ output: e.target.value as ScheduledOutput })
+          }
+          options={[
+            { label: t('label.output-message'), value: 'message' },
+            { label: t('label.output-excel'), value: 'excel' },
+          ]}
+        />
+        <Typography sx={{ fontSize: '12px', paddingTop: 0.5 }}>
+          {draft.output === 'excel'
+            ? t('message.output-excel')
+            : t('message.output-message')}
+        </Typography>
+        {draft.output === 'excel' && (
+          <Box display="flex" flexWrap="wrap" gap={2} paddingTop={1}>
+            <Box>
+              <Typography sx={{ fontSize: '10px' }}>
+                {t('label.file-name-date')}
+              </Typography>
+              <Select
+                value={draft.fileNameDateFormat}
+                onChange={e =>
+                  onUpdate({
+                    fileNameDateFormat: e.target.value as FileNameDateFormat,
+                  })
+                }
+                options={[
+                  { label: t('label.file-name-date-none'), value: '' },
+                  { label: 'DD-MM-YYYY', value: 'DD-MM-YYYY' },
+                  { label: 'YYYY-MM-DD', value: 'YYYY-MM-DD' },
+                  { label: 'MMM YYYY', value: 'MMM YYYY' },
+                ]}
+              />
+            </Box>
+            {draft.fileNameDateFormat !== '' && (
+              <Box>
+                <Typography sx={{ fontSize: '10px' }}>
+                  {t('label.file-name-date-position')}
+                </Typography>
+                <Select
+                  value={draft.fileNameDatePosition}
+                  onChange={e =>
+                    onUpdate({
+                      fileNameDatePosition: e.target.value as 'start' | 'end',
+                    })
+                  }
+                  options={[
+                    { label: t('label.file-name-date-end'), value: 'end' },
+                    { label: t('label.file-name-date-start'), value: 'start' },
+                  ]}
+                />
+              </Box>
+            )}
+            <Box>
+              <Typography sx={{ fontSize: '10px' }}>
+                {t('label.tab-name-parameter')}
+              </Typography>
+              <Select
+                value={draft.tabNameParameter ?? ''}
+                onChange={e =>
+                  onUpdate({ tabNameParameter: e.target.value || null })
+                }
+                options={[
+                  { label: t('label.tab-name-none'), value: '' },
+                  ...parameterNames.map(name => ({ label: name, value: name })),
+                ]}
+              />
+            </Box>
+            <Box flexBasis="100%">
+              <Typography sx={{ fontSize: '12px' }}>
+                {t('label.file-name-preview')}:{' '}
+                <strong>{excelFileName(draft, new Date())}</strong>
+              </Typography>
+              <Typography sx={{ fontSize: '12px' }}>
+                {t('message.tab-name-parameter')}
+              </Typography>
+            </Box>
+          </Box>
+        )}
+      </FormRow>
       <FormRow title={t('label.details')}>
         <BasicTextInput
           autoFocus

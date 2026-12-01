@@ -42,6 +42,8 @@ pub struct NotificationContext {
     pub body_template: TemplateDefinition,
     pub recipients: Vec<NotificationTarget>,
     pub template_data: serde_json::Value,
+    /// File attached to every event, e.g. a scheduled report's Excel file
+    pub attachment_id: Option<String>,
 }
 
 pub fn create_notification_events(
@@ -105,6 +107,7 @@ pub fn create_notification_events(
             notification_config_id: config_id.clone(),
             notification_type,
             retry_at: None,
+            attachment_id: notification.attachment_id.clone(),
             context: match serde_json::to_string(&tera_context.clone().into_json()) {
                 Ok(context) => Some(context),
                 Err(e) => {
@@ -149,6 +152,40 @@ pub fn create_notification_events(
             .map_err(|e| NotificationServiceError::DatabaseError(e))?;
 
         // TODO: trigger async notification send?
+    }
+
+    Ok(())
+}
+
+// Records a failed event for each recipient, so they show in Events without being sent
+pub fn create_failed_notification_events(
+    ctx: &ServiceContext,
+    config_id: Option<String>,
+    recipients: &[NotificationTarget],
+    title: &str,
+    error_message: &str,
+) -> Result<(), NotificationServiceError> {
+    let repo = NotificationEventRowRepository::new(&ctx.connection);
+
+    let mut recipients = recipients.to_vec();
+    recipients.sort_by(|a, b| a.to_address.cmp(&b.to_address));
+    recipients.dedup_by(|a, b| (a.to_address == b.to_address));
+
+    for recipient in recipients {
+        let row = NotificationEventRow {
+            id: uuid(),
+            notification_config_id: config_id.clone(),
+            notification_type: recipient.notification_type,
+            to_address: recipient.to_address,
+            title: Some(title.to_string()),
+            status: NotificationEventStatus::Failed,
+            error_message: Some(error_message.to_string()),
+            created_at: Utc::now().naive_utc(),
+            updated_at: Utc::now().naive_utc(),
+            ..Default::default()
+        };
+        repo.insert_one(&row)
+            .map_err(|e| NotificationServiceError::DatabaseError(e))?;
     }
 
     Ok(())
@@ -236,6 +273,7 @@ mod test {
                     },
                 ],
                 template_data: serde_json::json!({}),
+                attachment_id: None,
             },
         );
 
@@ -289,6 +327,7 @@ mod test {
                     },
                 ],
                 template_data: serde_json::json!({}),
+                attachment_id: None,
             },
         );
 
@@ -322,6 +361,7 @@ mod test {
                 title_template: None,
                 body_template: TemplateDefinition::Template("{{bad_template}".to_string()),
                 recipients: vec![],
+                attachment_id: None,
                 template_data: serde_json::json!({}),
             },
         );

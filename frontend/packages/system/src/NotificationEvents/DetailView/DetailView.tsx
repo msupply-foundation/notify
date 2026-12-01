@@ -154,6 +154,21 @@ export const DetailView = () => {
               value={entity?.message}
             />
 
+            {entity?.attachmentFileName && (
+              <TextArea
+                label={t('label.attachment')}
+                InputLabelProps={{ shrink: true }}
+                minRows={1}
+                maxRows={1}
+                sx={{
+                  border: '1px solid',
+                  borderColor: 'grey.100',
+                  width: '100%',
+                }}
+                value={entity.attachmentFileName}
+              />
+            )}
+
             <TextArea
               label={t('label.parameters-query-results')}
               InputLabelProps={{ shrink: true }}
