@@ -117,6 +117,22 @@ impl<'a> NotificationEventRowRepository<'a> {
         Ok(result)
     }
 
+    /// Most recent Failed event for a notification at or after `since`
+    pub fn latest_failure_since(
+        &self,
+        notification_config_id: &str,
+        since: chrono::NaiveDateTime,
+    ) -> Result<Option<NotificationEventRow>, RepositoryError> {
+        let result = notification_event_dsl::notification_event
+            .filter(notification_event_dsl::notification_config_id.eq(notification_config_id))
+            .filter(notification_event_dsl::status.eq(NotificationEventStatus::Failed))
+            .filter(notification_event_dsl::created_at.ge(since))
+            .order(notification_event_dsl::created_at.desc())
+            .first(&self.connection.connection)
+            .optional()?;
+        Ok(result)
+    }
+
     // Used for tests only
     pub fn errors(&self) -> Result<Vec<NotificationEventRow>, RepositoryError> {
         let result = notification_event_dsl::notification_event
@@ -126,5 +142,48 @@ impl<'a> NotificationEventRowRepository<'a> {
             ]))
             .load::<NotificationEventRow>(&self.connection.connection)?;
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod latest_failure_test {
+    use chrono::{Duration, Utc};
+
+    use crate::{
+        mock::MockDataInserts, test_db::setup_all, NotificationEventRow,
+        NotificationEventRowRepository, NotificationEventStatus,
+    };
+
+    #[actix_rt::test]
+    async fn latest_failure_since() {
+        let (_, connection, _, _) =
+            setup_all("latest_failure_since", MockDataInserts::none()).await;
+        let repo = NotificationEventRowRepository::new(&connection);
+        let now = Utc::now().naive_utc();
+        let event = |id: &str, config: &str, status, minutes_ago: i64| NotificationEventRow {
+            id: id.to_string(),
+            notification_config_id: Some(config.to_string()),
+            status,
+            error_message: Some(format!("reason {}", id)),
+            created_at: now - Duration::minutes(minutes_ago),
+            updated_at: now,
+            ..Default::default()
+        };
+        for e in [
+            event("old", "a", NotificationEventStatus::Failed, 120),
+            event("sent", "a", NotificationEventStatus::Sent, 5),
+            event("new", "a", NotificationEventStatus::Failed, 10),
+            event("newer", "a", NotificationEventStatus::Failed, 2),
+            event("other", "b", NotificationEventStatus::Failed, 1),
+        ] {
+            repo.insert_one(&e).unwrap();
+        }
+
+        let since = now - Duration::minutes(60);
+        let latest = repo.latest_failure_since("a", since).unwrap().unwrap();
+        assert_eq!(latest.id, "newer");
+        // Nothing failed since the last run
+        assert_eq!(repo.latest_failure_since("a", now).unwrap(), None);
+        assert_eq!(repo.latest_failure_since("c", since).unwrap(), None);
     }
 }

@@ -34,7 +34,7 @@ impl NotificationEventFilter {
     }
 
     pub fn notification_config_id(mut self, filter: EqualFilter<String>) -> Self {
-        self.id = Some(filter);
+        self.notification_config_id = Some(filter);
         self
     }
 

@@ -108,5 +108,13 @@
   "label.schedule": "Schedule",
   "messages.confirm-duplicate": "Do you want to make a copy of this configuration?",
   "button.edit-notification-config": "Edit Notification Config",
-  "messages.no-events-matching-status": "No events found"
+  "messages.no-events-matching-status": "No events found",
+  "label.last-run": "Last run",
+  "label.last-run-failed": "Failed",
+  "message.reports-failed": "Reports that failed in the last 24 hours: {{count}}",
+  "message.reports-failed-detail": "Nobody received them. Hover over \"Failed\" for the reason, fix the report, then press Save & Run.",
+  "label.failure-alerts": "Failure alerts",
+  "label.failure-alert-email": "Email the failure alert to",
+  "message.failure-alerts-help": "Who is emailed when this report fails or runs late. Leave empty to use the server's default contact.",
+  "message.invalid-email": "This doesn't look like an email address"
 }
