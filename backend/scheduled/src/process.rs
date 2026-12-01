@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use repository::{NotificationConfigKind, NotificationConfigRowRepository};
 use service::{
     notification::enqueue::{
@@ -16,6 +16,7 @@ use service::{
 
 use crate::{
     excel_report::{process_excel_report, ExcelRunResult},
+    filters::{apply_to_parameter_sets, resolve_report_filters},
     parse::{ReportOutput, ScheduledNotificationPluginConfig},
     query::get_notification_query_results,
     NotificationError,
@@ -165,8 +166,43 @@ fn try_process_scheduled_notifications(
         all_params = vec![HashMap::new()];
     }
 
+    // Report filters: worked out at send time, so "All" includes new values
+    let report_filters = match resolve_report_filters(ctx, &config, Utc.from_utc_datetime(&now)) {
+        Ok(filters) => filters,
+        Err(reason) => {
+            log::error!("Not sending {}: {}", config.title, reason);
+            let mut recipients = Vec::new();
+            for params in &all_params {
+                let sql_params = serde_json::to_value(params).unwrap_or_default();
+                if let Ok(targets) =
+                    get_notification_targets(ctx, &scheduled_notification, sql_params)
+                {
+                    recipients.extend(targets);
+                }
+            }
+            create_failed_notification_events(
+                ctx,
+                Some(scheduled_notification.id.clone()),
+                &recipients,
+                &config.title,
+                &reason,
+            )
+            .map_err(|e| NotificationError::InternalError(format!("{:?}", e)))?;
+            notification_result.failed_count += 1;
+            return Ok(notification_result);
+        }
+    };
+    let all_params = apply_to_parameter_sets(all_params, &report_filters);
+
     if config.output == ReportOutput::Excel {
-        match process_excel_report(ctx, &scheduled_notification, &config, all_params, now)? {
+        match process_excel_report(
+            ctx,
+            &scheduled_notification,
+            &config,
+            all_params,
+            &report_filters,
+            now,
+        )? {
             ExcelRunResult::Sent => notification_result.notifications_created += 1,
             ExcelRunResult::Skipped(reason) => {
                 log::info!("Skipping notification: {}", reason);
@@ -845,5 +881,128 @@ mod test {
         let failed = repo.errors().unwrap();
         assert_eq!(failed.len(), 2);
         assert!(failed.iter().all(|e| e.attachment_id.is_none()));
+    }
+
+    // Linked filters, split by store: one tab per store in the chosen district
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_excel_with_filters() {
+        use repository::{
+            FilterType, NotificationFilterRow, NotificationFilterRowRepository,
+            NotificationQueryRow, NotificationQueryRowRepository,
+        };
+        use service::notification_filter::FilterSelection;
+
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_excel_with_filters",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+        let connection = &service_context.connection;
+
+        let filter =
+            |id: &str, key: &str, query: &str, parent: Option<&str>| NotificationFilterRow {
+                id: id.to_string(),
+                name: id.to_string(),
+                key: key.to_string(),
+                filter_type: FilterType::List,
+                options_query: query.to_string(),
+                multi_select: true,
+                parent_filter_id: parent.map(|p| p.to_string()),
+                ..Default::default()
+            };
+        let filters = NotificationFilterRowRepository::new(connection);
+        filters
+            .insert_one(&filter(
+                "District",
+                "district_ids",
+                "SELECT * FROM (VALUES ('n', 'North'), ('s', 'South')) AS t(value, label)",
+                None,
+            ))
+            .unwrap();
+        filters
+            .insert_one(&filter(
+                "Store",
+                "store_ids",
+                "SELECT value, label FROM (VALUES ('a', 'Store A', 'n'), ('b', 'O''Brien', 'n'), ('c', 'Store C', 's')) AS t(value, label, district) WHERE district IN ({{ district_ids }})",
+                Some("District"),
+            ))
+            .unwrap();
+        // The report query only uses the store filter
+        NotificationQueryRowRepository::new(connection)
+            .insert_one(&NotificationQueryRow {
+                id: "stock".to_string(),
+                name: "Stock".to_string(),
+                reference_name: "stock".to_string(),
+                query: "SELECT store, soh FROM (VALUES ('a', 10), ('b', 20), ('c', 30)) AS t(store, soh) WHERE store IN ({{ store_ids }})".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let mut sch_config = excel_config("stock".to_string());
+        sch_config.tab_name_parameter = None;
+        sch_config.body_template = "{{ report.tab_count }} tabs".to_string();
+        sch_config.split_by_filter_id = Some("Store".to_string());
+        sch_config.filter_selections = HashMap::from([(
+            "District".to_string(),
+            FilterSelection {
+                all: false,
+                values: vec!["n".to_string()],
+            },
+        )]);
+        let notification_config = NotificationConfig {
+            id: "excel_filters".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config.clone(),
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(result.notifications_created, 1);
+
+        let events = NotificationEventRowRepository::new(connection)
+            .un_sent()
+            .unwrap();
+        assert_eq!(events.len(), 2);
+        // Store A and O'Brien (North); Store C is in the South
+        assert_eq!(events[0].message, "2 tabs");
+
+        // A broken options query fails the run instead of sending
+        filters
+            .update_one(&filter("District", "district_ids", "SELECT nope", None))
+            .unwrap();
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            NotificationConfig {
+                id: "excel_filters_broken".to_string(),
+                ..notification_config
+            },
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(result.failed_count, 1);
+        let failed = NotificationEventRowRepository::new(connection)
+            .errors()
+            .unwrap();
+        assert_eq!(failed.len(), 2);
+        assert!(failed[0]
+            .error_message
+            .as_ref()
+            .unwrap()
+            .contains("District"));
     }
 }

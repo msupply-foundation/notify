@@ -1,6 +1,8 @@
 use chrono::{DateTime, Days, Months, Utc};
 use serde::{Deserialize, Serialize};
 
+use service::notification_filter::FilterSelection;
+
 use crate::NotificationError;
 
 /* Example config:
@@ -66,6 +68,12 @@ pub struct ScheduledNotificationPluginConfig {
     /// Parameter whose value labels each parameter set's tabs, e.g. "store_name"
     #[serde(default)]
     pub tab_name_parameter: Option<String>,
+    /// What's picked for each report filter, by filter id
+    #[serde(default)]
+    pub filter_selections: std::collections::HashMap<String, FilterSelection>,
+    /// One Excel tab (or email) per picked value of this filter
+    #[serde(default)]
+    pub split_by_filter_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

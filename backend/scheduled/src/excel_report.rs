@@ -21,6 +21,7 @@ use util::uuid::uuid;
 
 use crate::{
     excel::{build_workbook, ReportTab},
+    filters::{ReportFilters, TAB_LABEL_PARAM},
     parse::ScheduledNotificationPluginConfig,
     query::{get_notification_query_results, NotificationQueryResult},
     NotificationError,
@@ -41,6 +42,7 @@ pub fn process_excel_report(
     notification_config: &NotificationConfig,
     config: &ScheduledNotificationPluginConfig,
     all_params: Vec<HashMap<String, Value>>,
+    report_filters: &ReportFilters,
     now: NaiveDateTime,
 ) -> Result<ExcelRunResult, NotificationError> {
     let internal = |e: String| NotificationError::InternalError(e);
@@ -105,7 +107,7 @@ pub fn process_excel_report(
         };
 
         let label = tab_label(config, params, i, multiple_sets);
-        let filters = filters_from(params);
+        let filters = tab_filters(params, report_filters);
         for query in &queries {
             let rows = results
                 .get(&query.reference_name)
@@ -184,6 +186,10 @@ fn tab_label(
     index: usize,
     multiple_sets: bool,
 ) -> Option<String> {
+    // Split by a filter: the picked value's label, e.g. the store name
+    if let Some(Value::String(label)) = params.get(TAB_LABEL_PARAM) {
+        return Some(label.clone());
+    }
     if let Some(value) = config
         .tab_name_parameter
         .as_ref()
@@ -197,10 +203,29 @@ fn tab_label(
     None
 }
 
-/// Parameter values shown under each tab's title, sorted by name
-fn filters_from(params: &HashMap<String, Value>) -> Vec<(String, String)> {
+/// Filters shown under each tab's title: the report filters' readable values,
+/// or the parameters when there are none
+fn tab_filters(
+    params: &HashMap<String, Value>,
+    report_filters: &ReportFilters,
+) -> Vec<(String, String)> {
+    if !report_filters.summaries.is_empty() {
+        let split = report_filters.split.as_ref();
+        return report_filters
+            .summaries
+            .iter()
+            .map(|(name, value)| match (split, params.get(TAB_LABEL_PARAM)) {
+                // The tab's own value, not "All (5)"
+                (Some(s), Some(Value::String(label))) if &s.filter_name == name => {
+                    (name.clone(), label.clone())
+                }
+                _ => (name.clone(), value.clone()),
+            })
+            .collect();
+    }
     let mut filters: Vec<(String, String)> = params
         .iter()
+        .filter(|(k, _)| !k.starts_with('_') && k.as_str() != "filters")
         .map(|(k, v)| (k.clone(), value_to_string(v)))
         .collect();
     filters.sort();
