@@ -1,2 +1,5 @@
 export * from './hooks';
-export { NotificationQueryRowFragment } from './operations.generated';
+export {
+  NotificationQueryRowFragment,
+  NotificationFilterRowFragment,
+} from './operations.generated';

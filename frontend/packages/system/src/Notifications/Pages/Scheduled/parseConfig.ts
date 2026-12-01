@@ -58,6 +58,8 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   fileNameDateFormat: 'YYYY-MM-DD',
   fileNameDatePosition: 'end',
   tabNameParameter: null,
+  filterSelections: {},
+  splitByFilterId: null,
   status: ConfigStatus.Disabled,
 };
 

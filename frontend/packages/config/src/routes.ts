@@ -16,6 +16,7 @@ export enum AppRoute {
   SqlRecipientLists = 'sql',
 
   Queries = 'queries',
+  Filters = 'filters',
 
   Admin = 'admin',
   Logout = 'logout',

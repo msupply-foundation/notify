@@ -49,5 +49,6 @@
   "username-reset.explanation": "Enter your new log in username",
   "users": "Users",
   "queries": "Queries",
-  "notification-events": "Events"
+  "notification-events": "Events",
+  "label.report-filters": "Report filters"
 }

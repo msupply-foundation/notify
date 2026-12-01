@@ -55,3 +55,39 @@ query testNotificationQuery($sqlQuery: String, $params: String) {
     }
   }
 }
+
+fragment NotificationFilterRow on NotificationFilterNode {
+  id
+  name
+  key
+  filterType
+  optionsQuery
+  multiSelect
+  parentFilterId
+}
+
+query NotificationFilters {
+  notificationFilters {
+    ...NotificationFilterRow
+  }
+}
+
+query NotificationFilterOptions(
+  $filterId: String!
+  $selections: [FilterSelectionInput!]
+) {
+  notificationFilterOptions(filterId: $filterId, selections: $selections) {
+    value
+    label
+  }
+}
+
+mutation UpsertNotificationFilter($input: UpsertNotificationFilterInput!) {
+  upsertNotificationFilter(input: $input) {
+    ...NotificationFilterRow
+  }
+}
+
+mutation DeleteNotificationFilter($id: String!) {
+  deleteNotificationFilter(id: $id)
+}

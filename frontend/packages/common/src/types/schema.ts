@@ -182,6 +182,25 @@ export enum EventStatus {
   Sent = 'SENT'
 }
 
+export type FilterOptionNode = {
+  __typename: 'FilterOptionNode';
+  label: Scalars['String']['output'];
+  value: Scalars['String']['output'];
+};
+
+/** What's been picked for one filter */
+export type FilterSelectionInput = {
+  all?: Scalars['Boolean']['input'];
+  filterId: Scalars['String']['input'];
+  values?: Array<Scalars['String']['input']>;
+};
+
+export enum FilterTypeNode {
+  List = 'LIST',
+  Lookback = 'LOOKBACK',
+  Text = 'TEXT'
+}
+
 export type FullMutation = {
   __typename: 'FullMutation';
   /** Updates user account based on a token and their information (Response to initiate_user_invite) */
@@ -194,6 +213,7 @@ export type FullMutation = {
   createSqlRecipientList: ModifySqlRecipientListResponse;
   createUserAccount: CreateUserAccountResponse;
   deleteNotificationConfig: DeleteNotificationConfigResponse;
+  deleteNotificationFilter: Scalars['String']['output'];
   deleteNotificationQuery: DeleteNotificationQueryResponse;
   deleteRecipient: DeleteRecipientResponse;
   deleteRecipientList: DeleteRecipientListResponse;
@@ -217,6 +237,7 @@ export type FullMutation = {
   updateRecipientList: ModifyRecipientListResponse;
   updateSqlRecipientList: ModifySqlRecipientListResponse;
   updateUserAccount: UpdateUserAccountResponse;
+  upsertNotificationFilter: NotificationFilterNode;
   /** Validates Password Reset Token */
   validatePasswordResetToken: PasswordResetResponse;
 };
@@ -264,6 +285,11 @@ export type FullMutationCreateUserAccountArgs = {
 
 
 export type FullMutationDeleteNotificationConfigArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type FullMutationDeleteNotificationFilterArgs = {
   id: Scalars['String']['input'];
 };
 
@@ -354,6 +380,11 @@ export type FullMutationUpdateUserAccountArgs = {
 };
 
 
+export type FullMutationUpsertNotificationFilterArgs = {
+  input: UpsertNotificationFilterInput;
+};
+
+
 export type FullMutationValidatePasswordResetTokenArgs = {
   token: Scalars['String']['input'];
 };
@@ -371,6 +402,10 @@ export type FullQuery = {
   me: UserResponse;
   notificationConfigs: NotificationConfigsResponse;
   notificationEvents: NotificationEventsResponse;
+  /** Options for one filter's dropdown, narrowed by what's picked for its parents */
+  notificationFilterOptions: Array<FilterOptionNode>;
+  /** Report filters set up on the Queries page */
+  notificationFilters: Array<NotificationFilterNode>;
   notificationQueries: NotificationQueriesResponse;
   /** Query "recipient_list" entries */
   recipientLists: RecipientListsResponse;
@@ -416,6 +451,12 @@ export type FullQueryNotificationEventsArgs = {
   filter?: InputMaybe<NotificationEventFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<NotificationEventSortInput>>;
+};
+
+
+export type FullQueryNotificationFilterOptionsArgs = {
+  filterId: Scalars['String']['input'];
+  selections?: InputMaybe<Array<FilterSelectionInput>>;
 };
 
 
@@ -716,6 +757,20 @@ export type NotificationEventSortInput = {
 
 export type NotificationEventsResponse = NotificationEventConnector;
 
+export type NotificationFilterNode = {
+  __typename: 'NotificationFilterNode';
+  filterType: FilterTypeNode;
+  id: Scalars['String']['output'];
+  /** Name the SQL uses, e.g. store_ids */
+  key: Scalars['String']['output'];
+  multiSelect: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  /** List filters: SQL returning value, label */
+  optionsQuery: Scalars['String']['output'];
+  /** Filter whose picks narrow this one's options */
+  parentFilterId?: Maybe<Scalars['String']['output']>;
+};
+
 export type NotificationQueriesResponse = NotificationQueryConnector;
 
 export type NotificationQueryConnector = {
@@ -1003,6 +1058,16 @@ export type UpdateUserAccountInput = {
 };
 
 export type UpdateUserAccountResponse = UserAccountNode;
+
+export type UpsertNotificationFilterInput = {
+  filterType: FilterTypeNode;
+  id: Scalars['String']['input'];
+  key: Scalars['String']['input'];
+  multiSelect?: Scalars['Boolean']['input'];
+  name: Scalars['String']['input'];
+  optionsQuery?: Scalars['String']['input'];
+  parentFilterId?: InputMaybe<Scalars['String']['input']>;
+};
 
 export type UserAccountConnector = {
   __typename: 'UserAccountConnector';

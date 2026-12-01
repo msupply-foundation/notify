@@ -17,6 +17,7 @@ import {
 import { SqlQuerySelector } from '../../components';
 import { useNotificationQueries } from 'packages/system/src/Queries/api';
 import { validateTemplate } from './tera';
+import { ReportFilters } from './ReportFilters';
 import { excelFileName } from './excelFileName';
 
 type ScheduledNotificationEditFormProps = {
@@ -223,6 +224,9 @@ export const ScheduledNotificationEditForm = ({
           }}
         />
       </Box>
+      <FormRow title={t('label.report-filters')}>
+        <ReportFilters draft={draft} onUpdate={onUpdate} queries={queries} />
+      </FormRow>
       <FormRow title={t('label.schedule')}>
         <Typography sx={{ fontSize: '10px' }}>Starting From</Typography>
         <DateTimeInput

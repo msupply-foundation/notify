@@ -43,6 +43,35 @@ export type TestNotificationQueryQueryVariables = Types.Exact<{
 
 export type TestNotificationQueryQuery = { __typename: 'FullQuery', runSqlQueryWithParameters: { __typename: 'NodeError' } | { __typename: 'QueryResultNode', queryError?: string | null, query: string, results: string } };
 
+export type NotificationFilterRowFragment = { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null };
+
+export type NotificationFiltersQueryVariables = Types.Exact<{ [key: string]: never; }>;
+
+
+export type NotificationFiltersQuery = { __typename: 'FullQuery', notificationFilters: Array<{ __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null }> };
+
+export type NotificationFilterOptionsQueryVariables = Types.Exact<{
+  filterId: Types.Scalars['String']['input'];
+  selections?: Types.InputMaybe<Array<Types.FilterSelectionInput> | Types.FilterSelectionInput>;
+}>;
+
+
+export type NotificationFilterOptionsQuery = { __typename: 'FullQuery', notificationFilterOptions: Array<{ __typename: 'FilterOptionNode', value: string, label: string }> };
+
+export type UpsertNotificationFilterMutationVariables = Types.Exact<{
+  input: Types.UpsertNotificationFilterInput;
+}>;
+
+
+export type UpsertNotificationFilterMutation = { __typename: 'FullMutation', upsertNotificationFilter: { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null } };
+
+export type DeleteNotificationFilterMutationVariables = Types.Exact<{
+  id: Types.Scalars['String']['input'];
+}>;
+
+
+export type DeleteNotificationFilterMutation = { __typename: 'FullMutation', deleteNotificationFilter: string };
+
 export const NotificationQueryRowFragmentDoc = gql`
     fragment NotificationQueryRow on NotificationQueryNode {
   id
@@ -51,6 +80,17 @@ export const NotificationQueryRowFragmentDoc = gql`
   description
   query
   requiredParameters
+}
+    `;
+export const NotificationFilterRowFragmentDoc = gql`
+    fragment NotificationFilterRow on NotificationFilterNode {
+  id
+  name
+  key
+  filterType
+  optionsQuery
+  multiSelect
+  parentFilterId
 }
     `;
 export const NotificationQueriesDocument = gql`
@@ -103,6 +143,33 @@ export const TestNotificationQueryDocument = gql`
   }
 }
     `;
+export const NotificationFiltersDocument = gql`
+    query NotificationFilters {
+  notificationFilters {
+    ...NotificationFilterRow
+  }
+}
+    ${NotificationFilterRowFragmentDoc}`;
+export const NotificationFilterOptionsDocument = gql`
+    query NotificationFilterOptions($filterId: String!, $selections: [FilterSelectionInput!]) {
+  notificationFilterOptions(filterId: $filterId, selections: $selections) {
+    value
+    label
+  }
+}
+    `;
+export const UpsertNotificationFilterDocument = gql`
+    mutation UpsertNotificationFilter($input: UpsertNotificationFilterInput!) {
+  upsertNotificationFilter(input: $input) {
+    ...NotificationFilterRow
+  }
+}
+    ${NotificationFilterRowFragmentDoc}`;
+export const DeleteNotificationFilterDocument = gql`
+    mutation DeleteNotificationFilter($id: String!) {
+  deleteNotificationFilter(id: $id)
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -125,6 +192,18 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     testNotificationQuery(variables?: TestNotificationQueryQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<TestNotificationQueryQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<TestNotificationQueryQuery>(TestNotificationQueryDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'testNotificationQuery', 'query');
+    },
+    NotificationFilters(variables?: NotificationFiltersQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFiltersQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<NotificationFiltersQuery>(NotificationFiltersDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilters', 'query');
+    },
+    NotificationFilterOptions(variables: NotificationFilterOptionsQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFilterOptionsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<NotificationFilterOptionsQuery>(NotificationFilterOptionsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilterOptions', 'query');
+    },
+    UpsertNotificationFilter(variables: UpsertNotificationFilterMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<UpsertNotificationFilterMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<UpsertNotificationFilterMutation>(UpsertNotificationFilterDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'UpsertNotificationFilter', 'mutation');
+    },
+    DeleteNotificationFilter(variables: DeleteNotificationFilterMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<DeleteNotificationFilterMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<DeleteNotificationFilterMutation>(DeleteNotificationFilterDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'DeleteNotificationFilter', 'mutation');
     }
   };
 }
