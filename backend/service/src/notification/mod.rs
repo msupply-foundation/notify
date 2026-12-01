@@ -1,11 +1,14 @@
 use crate::service_provider::ServiceContext;
 use crate::settings::Settings;
 use async_trait::async_trait;
-use chrono::{ Utc, Duration };
+use chrono::{Duration, Utc};
 use lettre::address::AddressError;
 use repository::{
-    NotificationEventRowRepository, NotificationEventStatus, NotificationType, RepositoryError,
+    NotificationAttachmentRowRepository, NotificationEventRow, NotificationEventRowRepository,
+    NotificationEventStatus, NotificationType, RepositoryError,
 };
+
+use crate::email::send::EmailAttachment;
 use serde_json::json;
 use telegram::TelegramError;
 use tera::Tera;
@@ -131,6 +134,19 @@ impl NotificationServiceTrait for NotificationService {
                     repo.update_one(&notification)?;
                 }
                 NotificationType::Email => {
+                    let attachment = match load_attachment(ctx, &notification) {
+                        Ok(attachment) => attachment,
+                        Err(message) => {
+                            log::error!("{} for email {}", message, notification.id);
+                            notification.error_message = Some(message);
+                            notification.status = NotificationEventStatus::Failed;
+                            notification.updated_at = Utc::now().naive_utc();
+                            error_count += 1;
+                            repo.update_one(&notification)?;
+                            continue;
+                        }
+                    };
+
                     // Try to send via email
                     let text_body = notification.message.clone();
                     let parser = pulldown_cmark::Parser::new(&notification.message);
@@ -145,6 +161,7 @@ impl NotificationServiceTrait for NotificationService {
                             .unwrap_or("Notification".to_string()),
                         email_body,
                         text_body,
+                        attachment,
                     );
 
                     match result {
@@ -193,11 +210,14 @@ impl NotificationServiceTrait for NotificationService {
                                 notification.error_message = Some(format!("{:?}", send_error));
                                 notification.status = NotificationEventStatus::Errored;
                                 notification.retry_at = Some(
-                                    Utc::now().naive_utc() +
-                                    Duration::minutes(
-                                        RETRY_DELAY_MINUTES *
-                                        i64::pow(2, notification.send_attempts as u32 - 1)
-                                    )
+                                    Utc::now().naive_utc()
+                                        + Duration::minutes(
+                                            RETRY_DELAY_MINUTES
+                                                * i64::pow(
+                                                    2,
+                                                    notification.send_attempts as u32 - 1,
+                                                ),
+                                        ),
                                 )
                             }
                             error_count += 1;
@@ -287,5 +307,24 @@ impl NotificationServiceTrait for NotificationService {
         log::debug!("Sent {} notifications, {} errors", sent_count, error_count);
 
         Ok(sent_count)
+    }
+}
+
+/// Loads the event's attached file, if it has one
+fn load_attachment(
+    ctx: &ServiceContext,
+    notification: &NotificationEventRow,
+) -> Result<Option<EmailAttachment>, String> {
+    let Some(id) = &notification.attachment_id else {
+        return Ok(None);
+    };
+    match NotificationAttachmentRowRepository::new(&ctx.connection).find_one_by_id(id) {
+        Ok(Some(row)) => Ok(Some(EmailAttachment {
+            file_name: row.file_name,
+            content_type: row.content_type,
+            data: row.data,
+        })),
+        Ok(None) => Err(format!("Attachment {} is missing", id)),
+        Err(e) => Err(format!("Couldn't load attachment {}: {:?}", id, e)),
     }
 }

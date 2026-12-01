@@ -54,6 +54,10 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   bodyTemplate: '',
   notificationQueryIds: [],
   requiredQueryIds: [],
+  output: 'message',
+  fileNameDateFormat: 'YYYY-MM-DD',
+  fileNameDatePosition: 'end',
+  tabNameParameter: null,
   status: ConfigStatus.Disabled,
 };
 

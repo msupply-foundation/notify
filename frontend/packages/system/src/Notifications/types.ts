@@ -76,4 +76,11 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   bodyTemplate: string;
   notificationQueryIds: string[];
   requiredQueryIds: string[];
+  output: ScheduledOutput;
+  fileNameDateFormat: FileNameDateFormat;
+  fileNameDatePosition: 'start' | 'end';
+  tabNameParameter: string | null;
 }
+
+export type ScheduledOutput = 'message' | 'excel';
+export type FileNameDateFormat = '' | 'DD-MM-YYYY' | 'YYYY-MM-DD' | 'MMM YYYY';

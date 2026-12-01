@@ -108,5 +108,20 @@
   "label.schedule": "Schedule",
   "messages.confirm-duplicate": "Do you want to make a copy of this configuration?",
   "button.edit-notification-config": "Edit Notification Config",
-  "messages.no-events-matching-status": "No events found"
+  "messages.no-events-matching-status": "No events found",
+  "label.what-to-send": "What to send",
+  "label.output-message": "Message only",
+  "label.output-excel": "Excel report",
+  "message.output-message": "The query data is shown inside the email.",
+  "message.output-excel": "The query data is sent as one Excel file attached to the email. Everyone gets the same file.",
+  "label.file-name-date": "Date in file name",
+  "label.file-name-date-none": "No date",
+  "label.file-name-date-position": "Date position",
+  "label.file-name-date-start": "Before the title",
+  "label.file-name-date-end": "After the title",
+  "label.tab-name-parameter": "Name each set's tabs by",
+  "label.tab-name-none": "Set number",
+  "message.tab-name-parameter": "Each parameter set gets its own tabs, e.g. one per store when the parameters list stores.",
+  "label.file-name-preview": "File name",
+  "label.attachment": "Attachment"
 }
