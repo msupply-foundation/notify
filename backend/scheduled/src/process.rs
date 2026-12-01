@@ -4,8 +4,8 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use repository::{NotificationConfigKind, NotificationConfigRowRepository};
 use service::{
     notification::enqueue::{
-        create_failed_notification_events, create_notification_events, NotificationContext,
-        TemplateDefinition,
+        create_failed_notification_events, create_notification_events, notification_link,
+        queue_admin_alert, NotificationContext, TemplateDefinition,
     },
     notification_config::{
         parameters::get_notification_parameters, query::NotificationConfig,
@@ -18,6 +18,9 @@ use crate::{
     parse::ScheduledNotificationPluginConfig, query::get_notification_query_results,
     NotificationError,
 };
+
+/// A run this many hours after it was due counts as late
+const LATE_RUN_HOURS: i64 = 1;
 
 pub fn process_scheduled_notifications(
     ctx: &ServiceContext,
@@ -145,6 +148,30 @@ fn try_process_scheduled_notifications(
         notification_result.skipped_count += 1;
 
         return Ok(notification_result);
+    }
+
+    // Much later than due (e.g. Notify was stopped): tell the admin, then send now
+    let late_by = now - previous_due_datetime;
+    if late_by > chrono::Duration::hours(LATE_RUN_HOURS) {
+        let config_id = Some(scheduled_notification.id.clone());
+        let body = format!(
+            "The scheduled report **{title}** was due at {due} UTC but ran at {now} UTC, \
+about {hours} hours late. Notify may have been stopped or unable to run.\n\n\
+It has been sent now. Any sends that were due in between were skipped.\n\n{link}",
+            title = config.title,
+            due = previous_due_datetime.format("%-d %b %Y %H:%M"),
+            now = now.format("%-d %b %Y %H:%M"),
+            hours = late_by.num_hours(),
+            link = notification_link(ctx, &config_id),
+        );
+        if let Err(e) = queue_admin_alert(
+            ctx,
+            &config_id,
+            format!("Report ran late: {}", config.title),
+            body,
+        ) {
+            log::error!("Couldn't queue late-run alert: {:?}", e);
+        }
     }
 
     let param_results = get_notification_parameters(ctx, &scheduled_notification);
@@ -698,5 +725,81 @@ mod test {
                 .unwrap()
                 .contains(&mock_notification_query_with_params().name));
         }
+    }
+
+    // A failing query alerts the failure contact once, and a late run is reported
+    #[tokio::test]
+    async fn test_failure_and_late_run_alerts() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_failure_and_late_run_alerts",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+
+        let sch_config = ScheduledNotificationPluginConfig {
+            title: "Stock report".to_string(),
+            body_template: "{{ query1 }}".to_string(),
+            subject_template: "Stock report".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            notification_query_ids: vec![mock_notification_query_with_params().id],
+            failure_alert_email: Some("admin@example.org".to_string()),
+            ..Default::default()
+        };
+        let now = chrono::Utc::now().naive_utc();
+        let notification_config = NotificationConfig {
+            id: "alerts".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            // 3 hours late
+            next_due_datetime: Some(now - chrono::Duration::hours(3)),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+        // The config row must exist for the alert to find its failure contact
+        repository::NotificationConfigRowRepository::new(&service_context.connection)
+            .insert_one(&repository::NotificationConfigRow {
+                id: notification_config.id.clone(),
+                title: "Stock report".to_string(),
+                kind: NotificationConfigKind::Scheduled,
+                configuration_data: notification_config.configuration_data.clone(),
+                parameters: "[]".to_string(),
+                recipient_ids: "[]".to_string(),
+                recipient_list_ids: "[]".to_string(),
+                sql_recipient_list_ids: "[]".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let result =
+            try_process_scheduled_notifications(&service_context, notification_config, now)
+                .unwrap();
+        assert_eq!(result.failed_count, 1);
+
+        // Two failed events (the recipients) and two alerts to the admin, queued
+        assert_eq!(repo.errors().unwrap().len(), 2);
+        let alerts = repo.un_sent().unwrap();
+        assert_eq!(alerts.len(), 2);
+        assert!(alerts.iter().all(|a| a.to_address == "admin@example.org"));
+        let titles: Vec<String> = alerts.iter().filter_map(|a| a.title.clone()).collect();
+        assert!(titles.contains(&"Report ran late: Stock report".to_string()));
+        assert!(titles.contains(&"Report failed: Stock report".to_string()));
+        let failed = alerts
+            .iter()
+            .find(|a| a.title.as_deref() == Some("Report failed: Stock report"))
+            .unwrap();
+        assert!(failed.message.contains("Who missed it (2)"));
+        assert!(failed.message.contains("notification_query_with_params"));
+        assert!(failed.message.contains("/notifications/scheduled/alerts"));
     }
 }

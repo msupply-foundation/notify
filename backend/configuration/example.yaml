@@ -20,3 +20,7 @@ datasource:
 #   filename: notify.log
 #   max_file_count: 10
 #   max_file_size: 1
+# Who is told when a scheduled report fails or runs late.
+# A notification can set its own contact; this is the default.
+#alerts:
+#   failure_email: "support@example.org"

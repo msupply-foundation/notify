@@ -12,6 +12,15 @@ pub struct Settings {
     pub logging: Option<LoggingSettings>,
     #[serde(default)]
     pub backup: BackupSettings,
+    #[serde(default)]
+    pub alerts: AlertSettings,
+}
+
+/// Who is told when a scheduled report fails or runs late
+#[derive(serde::Deserialize, Clone, Default)]
+pub struct AlertSettings {
+    /// Default failure contact; a notification can set its own
+    pub failure_email: Option<String>,
 }
 
 #[derive(serde::Deserialize, Clone)]
