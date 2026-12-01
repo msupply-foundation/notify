@@ -71,3 +71,34 @@ query runSqlQueryWithParameters($sqlQuery: String, $params: String) {
     }
   }
 }
+
+query PreviewScheduledNotification($draft: ScheduledNotificationDraftInput!) {
+  previewScheduledNotification(draft: $draft) {
+    messages {
+      subject
+      body
+      recipients {
+        name
+        toAddress
+      }
+    }
+    tables {
+      name
+      title
+      filters
+      rows
+    }
+    attachmentFileName
+    attachmentBase64
+    error
+  }
+}
+
+mutation SendTestScheduledNotification(
+  $draft: ScheduledNotificationDraftInput!
+) {
+  sendTestScheduledNotification(draft: $draft) {
+    sentTo
+    emailCount
+  }
+}

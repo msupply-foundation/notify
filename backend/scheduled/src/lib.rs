@@ -7,6 +7,7 @@ pub mod excel;
 pub mod excel_report;
 pub mod filters;
 pub mod parse;
+pub mod preview;
 pub mod process;
 pub mod query;
 

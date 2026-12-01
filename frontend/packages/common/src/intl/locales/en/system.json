@@ -161,5 +161,17 @@
   "label.split-tabs": "Excel tabs",
   "label.no-split": "One tab per query",
   "label.split-by": "One tab per {{name}}",
-  "message.lookback-dates": "Data from {{from}} to {{to}} (counted back from when it sends)"
+  "message.lookback-dates": "Data from {{from}} to {{to}} (counted back from when it sends)",
+  "label.preview": "Preview",
+  "button.send-test-to-me": "Send test to me",
+  "message.preview-would-not-send": "This report would not be sent",
+  "label.email": "Email",
+  "label.data": "Data",
+  "message.preview-nothing-to-send": "Nothing would be sent right now (for example, a required query has no rows).",
+  "message.preview-no-recipients": "No recipients yet",
+  "button.download": "Download",
+  "message.preview-no-data": "No data",
+  "label.row-count": "{{count}} rows",
+  "message.preview-no-rows": "No rows. In an Excel report this tab says \"No data for this report period\".",
+  "message.test-sent": "Test sent to {{address}} only. Recipients were not emailed and the next send hasn't changed."
 }

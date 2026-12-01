@@ -37,14 +37,37 @@ pub enum ExcelRunResult {
     Failed(String),
 }
 
-pub fn process_excel_report(
+/// A built Excel report, not yet sent
+pub struct ExcelBuild {
+    pub recipients: Vec<NotificationTarget>,
+    pub tabs: Vec<ReportTab>,
+    pub file_name: String,
+    pub data: Vec<u8>,
+    /// For the subject and message: {{ report.* }} and a single set's parameters
+    pub template_data: Value,
+}
+
+pub enum ExcelBuildResult {
+    Built(ExcelBuild),
+    Skipped(String),
+    /// Nobody should get it; recipients are the people who would have
+    Failed {
+        reason: String,
+        recipients: Vec<NotificationTarget>,
+    },
+}
+
+/// Runs every parameter set's queries into one workbook. With
+/// `require_recipients` false (preview, test send) it builds even with no recipients.
+pub fn build_excel_report(
     ctx: &ServiceContext,
     notification_config: &NotificationConfig,
     config: &ScheduledNotificationPluginConfig,
     all_params: Vec<HashMap<String, Value>>,
     report_filters: &ReportFilters,
     now: NaiveDateTime,
-) -> Result<ExcelRunResult, NotificationError> {
+    require_recipients: bool,
+) -> Result<ExcelBuildResult, NotificationError> {
     let internal = |e: String| NotificationError::InternalError(e);
 
     // Tabs follow the order the queries were chosen in
@@ -70,22 +93,9 @@ pub fn process_excel_report(
         recipients.extend(targets);
         sql_param_sets.push(sql_params);
     }
-    if recipients.is_empty() {
-        return Ok(ExcelRunResult::Skipped("No recipients".to_string()));
+    if require_recipients && recipients.is_empty() {
+        return Ok(ExcelBuildResult::Skipped("No recipients".to_string()));
     }
-
-    let fail = |reason: String| -> Result<ExcelRunResult, NotificationError> {
-        log::error!("Not sending {}: {}", config.title, reason);
-        create_failed_notification_events(
-            ctx,
-            Some(notification_config.id.clone()),
-            &recipients,
-            &config.title,
-            &reason,
-        )
-        .map_err(|e| internal(format!("{:?}", e)))?;
-        Ok(ExcelRunResult::Failed(reason))
-    };
 
     let multiple_sets = all_params.len() > 1;
     let mut tabs = Vec::new();
@@ -103,7 +113,9 @@ pub fn process_excel_report(
                 HashMap::new()
             }
             // Nobody gets a report built on missing data
-            NotificationQueryResult::Failed(reason) => return fail(reason),
+            NotificationQueryResult::Failed(reason) => {
+                return Ok(ExcelBuildResult::Failed { reason, recipients })
+            }
         };
 
         let label = tab_label(config, params, i, multiple_sets);
@@ -136,20 +148,14 @@ pub fn process_excel_report(
     let file_name = config.excel_file_name(now_utc);
     let data = match build_workbook(&tabs, &generated_at) {
         Ok(data) => data,
-        Err(e) => return fail(format!("Couldn't build the Excel file: {:?}", e)),
+        Err(e) => {
+            return Ok(ExcelBuildResult::Failed {
+                reason: format!("Couldn't build the Excel file: {:?}", e),
+                recipients,
+            })
+        }
     };
-    let attachment = NotificationAttachmentRow {
-        id: uuid(),
-        file_name: file_name.clone(),
-        content_type: XLSX_CONTENT_TYPE.to_string(),
-        data,
-        created_at: Utc::now().naive_utc(),
-    };
-    NotificationAttachmentRowRepository::new(&ctx.connection)
-        .insert_one(&attachment)
-        .map_err(|e| internal(format!("Failed to save the Excel file: {:?}", e)))?;
 
-    // Subject and message can use {{ report.* }}, and a single set's parameters
     let mut template_data = match all_params.as_slice() {
         [only] => serde_json::to_value(only).unwrap_or_else(|_| json!({})),
         _ => json!({}),
@@ -161,22 +167,84 @@ pub fn process_excel_report(
         "tab_count": tabs.len(),
     });
 
+    Ok(ExcelBuildResult::Built(ExcelBuild {
+        recipients,
+        tabs,
+        file_name,
+        data,
+        template_data,
+    }))
+}
+
+/// Saves the file once and queues one email per recipient with it attached
+pub fn send_excel_report(
+    ctx: &ServiceContext,
+    notification_config_id: &str,
+    config: &ScheduledNotificationPluginConfig,
+    build: ExcelBuild,
+    recipients: Vec<NotificationTarget>,
+    subject_template: String,
+) -> Result<(), NotificationError> {
+    let internal = |e: String| NotificationError::InternalError(e);
+    let attachment = NotificationAttachmentRow {
+        id: uuid(),
+        file_name: build.file_name,
+        content_type: XLSX_CONTENT_TYPE.to_string(),
+        data: build.data,
+        created_at: Utc::now().naive_utc(),
+    };
+    NotificationAttachmentRowRepository::new(&ctx.connection)
+        .insert_one(&attachment)
+        .map_err(|e| internal(format!("Failed to save the Excel file: {:?}", e)))?;
+
     create_notification_events(
         ctx,
-        Some(notification_config.id.clone()),
+        Some(notification_config_id.to_string()),
         NotificationContext {
-            title_template: Some(TemplateDefinition::Template(
-                config.subject_template.clone(),
-            )),
+            title_template: Some(TemplateDefinition::Template(subject_template)),
             body_template: TemplateDefinition::Template(config.body_template.clone()),
             recipients,
-            template_data,
+            template_data: build.template_data,
             attachment_id: Some(attachment.id),
         },
     )
-    .map_err(|e| internal(format!("{:?}", e)))?;
+    .map_err(|e| internal(format!("{:?}", e)))
+}
 
-    Ok(ExcelRunResult::Sent)
+pub fn process_excel_report(
+    ctx: &ServiceContext,
+    notification_config: &NotificationConfig,
+    config: &ScheduledNotificationPluginConfig,
+    all_params: Vec<HashMap<String, Value>>,
+    now: NaiveDateTime,
+) -> Result<ExcelRunResult, NotificationError> {
+    match build_excel_report(ctx, notification_config, config, all_params, now, true)? {
+        ExcelBuildResult::Skipped(reason) => Ok(ExcelRunResult::Skipped(reason)),
+        ExcelBuildResult::Failed { reason, recipients } => {
+            log::error!("Not sending {}: {}", config.title, reason);
+            create_failed_notification_events(
+                ctx,
+                Some(notification_config.id.clone()),
+                &recipients,
+                &config.title,
+                &reason,
+            )
+            .map_err(|e| NotificationError::InternalError(format!("{:?}", e)))?;
+            Ok(ExcelRunResult::Failed(reason))
+        }
+        ExcelBuildResult::Built(build) => {
+            let recipients = build.recipients.clone();
+            send_excel_report(
+                ctx,
+                &notification_config.id,
+                config,
+                build,
+                recipients,
+                config.subject_template.clone(),
+            )?;
+            Ok(ExcelRunResult::Sent)
+        }
+    }
 }
 
 /// Label for a parameter set's tabs, e.g. the store name
