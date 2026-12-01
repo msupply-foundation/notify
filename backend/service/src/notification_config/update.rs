@@ -22,6 +22,7 @@ pub struct UpdateNotificationConfig {
     pub recipient_list_ids: Option<Vec<String>>,
     pub sql_recipient_list_ids: Option<Vec<String>>,
     pub next_due_datetime: Option<chrono::NaiveDateTime>,
+    pub msupply_user_ids: Option<Vec<String>>,
 }
 
 pub fn update_notification_config(
@@ -77,6 +78,7 @@ pub fn generate(
         recipient_list_ids,
         sql_recipient_list_ids,
         next_due_datetime,
+        msupply_user_ids,
     }: UpdateNotificationConfig,
     current_notification_config_row: NotificationConfigRow,
 ) -> Result<NotificationConfigRow, ModifyNotificationConfigError> {
@@ -112,6 +114,15 @@ pub fn generate(
             )
         })?;
         new_notification_config_row.recipient_list_ids = recipient_json;
+    }
+
+    if let Some(msupply_user_ids) = msupply_user_ids {
+        new_notification_config_row.msupply_user_ids = serde_json::to_string(&msupply_user_ids)
+            .map_err(|_| {
+                ModifyNotificationConfigError::BadUserInput(
+                    "Could not convert mSupply users to JSON".to_string(),
+                )
+            })?;
     }
 
     if let Some(sql_recipient_list_ids) = sql_recipient_list_ids {

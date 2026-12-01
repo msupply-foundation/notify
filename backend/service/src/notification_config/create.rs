@@ -72,5 +72,6 @@ pub fn generate(
         sql_recipient_list_ids: "[]".to_string(),
         last_run_datetime: None,
         next_due_datetime: None,
+        msupply_user_ids: "[]".to_string(),
     })
 }

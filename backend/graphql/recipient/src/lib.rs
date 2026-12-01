@@ -19,6 +19,26 @@ pub struct RecipientQueries;
 
 #[Object]
 impl RecipientQueries {
+    /// Active mSupply users, from the mSupply datasource; users without an
+    /// email can't be sent to
+    pub async fn msupply_users(&self, ctx: &Context<'_>) -> Result<Vec<MsupplyUserNode>> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::ServerAdmin,
+            },
+        )?;
+        let service_context = ctx.service_context(Some(&user))?;
+        let users = service::msupply_user::list_msupply_users(&service_context).map_err(|e| {
+            graphql_core::standard_graphql_error::StandardGraphqlError::InternalError(format!(
+                "Couldn't read mSupply users: {}",
+                e
+            ))
+            .extend()
+        })?;
+        Ok(users.into_iter().map(MsupplyUserNode::from).collect())
+    }
+
     /// Query "recipient" entries
     pub async fn recipients(
         &self,
@@ -334,5 +354,25 @@ mod test {
             &expected,
             Some(service_provider(test_service, &connection_manager))
         );
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct MsupplyUserNode {
+    pub id: String,
+    pub name: String,
+    pub email: Option<String>,
+    /// Stores the user can log in to, comma separated
+    pub stores: String,
+}
+
+impl From<service::msupply_user::MsupplyUser> for MsupplyUserNode {
+    fn from(u: service::msupply_user::MsupplyUser) -> Self {
+        MsupplyUserNode {
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            stores: u.stores,
+        }
     }
 }
