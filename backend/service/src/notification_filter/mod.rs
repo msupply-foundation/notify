@@ -12,7 +12,9 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Months, Utc};
-use repository::{FilterType, NotificationFilterRow};
+use repository::{
+    FilterType, NotificationFilterRow, NotificationFilterRowRepository, RepositoryError,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -276,6 +278,175 @@ pub fn resolve_filters(
     Ok(resolved)
 }
 
+/// A filter as entered on the Filters page
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpsertFilter {
+    pub id: String,
+    pub name: String,
+    pub key: String,
+    pub filter_type: FilterType,
+    pub options_query: String,
+    pub multi_select: bool,
+    pub parent_filter_id: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ModifyFilterError {
+    BadUserInput(String),
+    DatabaseError(RepositoryError),
+}
+
+impl From<RepositoryError> for ModifyFilterError {
+    fn from(error: RepositoryError) -> Self {
+        ModifyFilterError::DatabaseError(error)
+    }
+}
+
+/// Keys are used as SQL template names, e.g. store_ids
+fn is_valid_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c == '_')
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Creates or updates a filter
+pub fn upsert_filter(
+    ctx: &ServiceContext,
+    input: UpsertFilter,
+) -> Result<NotificationFilterRow, ModifyFilterError> {
+    let bad = |m: &str| Err(ModifyFilterError::BadUserInput(m.to_string()));
+    let repo = NotificationFilterRowRepository::new(&ctx.connection);
+    let existing = repo.find_all()?;
+
+    if input.name.trim().is_empty() {
+        return bad("Filter name is required");
+    }
+    if !is_valid_key(&input.key) {
+        return bad("Key must use lower case letters, digits and _, e.g. store_ids");
+    }
+    if existing
+        .iter()
+        .any(|f| f.key == input.key && f.id != input.id)
+    {
+        return bad("Another filter already uses this key");
+    }
+    if input.filter_type == FilterType::List && input.options_query.trim().is_empty() {
+        return bad("A list filter needs a query that returns its options");
+    }
+    if input.filter_type != FilterType::List && input.parent_filter_id.is_some() {
+        return bad("Only list filters can be narrowed by another filter");
+    }
+
+    let now = Utc::now().naive_utc();
+    let created_at = existing
+        .iter()
+        .find(|f| f.id == input.id)
+        .map(|f| f.created_at)
+        .unwrap_or(now);
+    let row = NotificationFilterRow {
+        id: input.id,
+        name: input.name.trim().to_string(),
+        key: input.key,
+        filter_type: input.filter_type,
+        options_query: input.options_query,
+        multi_select: input.multi_select,
+        parent_filter_id: input.parent_filter_id,
+        created_at,
+        updated_at: now,
+    };
+
+    // The parent must exist and be a list, and filters can't narrow each other in a loop
+    if let Some(parent_id) = &row.parent_filter_id {
+        match existing.iter().find(|f| &f.id == parent_id) {
+            Some(parent) if parent.filter_type == FilterType::List => {}
+            Some(_) => return bad("A filter can only be narrowed by a list filter"),
+            None => return bad("The filter that narrows this one doesn't exist"),
+        }
+    }
+    let mut all: Vec<NotificationFilterRow> = existing
+        .iter()
+        .filter(|f| f.id != row.id)
+        .cloned()
+        .collect();
+    all.push(row.clone());
+    if order_by_parent(&all).is_err() {
+        return bad("Filters can't narrow each other in a loop");
+    }
+
+    if existing.iter().any(|f| f.id == row.id) {
+        repo.update_one(&row)?;
+    } else {
+        repo.insert_one(&row)?;
+    }
+    Ok(row)
+}
+
+/// Deletes a filter, unless another filter is narrowed by it
+pub fn delete_filter(ctx: &ServiceContext, id: &str) -> Result<(), ModifyFilterError> {
+    let repo = NotificationFilterRowRepository::new(&ctx.connection);
+    if let Some(child) = repo
+        .find_all()?
+        .into_iter()
+        .find(|f| f.parent_filter_id.as_deref() == Some(id))
+    {
+        return Err(ModifyFilterError::BadUserInput(format!(
+            "\"{}\" is narrowed by this filter; change it first",
+            child.name
+        )));
+    }
+    repo.delete(id)?;
+    Ok(())
+}
+
+/// Options for one filter's dropdown, narrowed by the picks made for its parents
+pub fn options_for_filter(
+    ctx: &ServiceContext,
+    filter_id: &str,
+    selections: &HashMap<String, FilterSelection>,
+    now: DateTime<Utc>,
+) -> Result<Vec<FilterOption>, FilterError> {
+    let all = NotificationFilterRowRepository::new(&ctx.connection)
+        .find_all()
+        .map_err(|e| FilterError::InvalidParent(format!("{:?}", e)))?;
+    let filter = all
+        .iter()
+        .find(|f| f.id == filter_id)
+        .ok_or_else(|| FilterError::InvalidParent(format!("No filter {}", filter_id)))?;
+
+    if filter.filter_type != FilterType::List {
+        return Ok(LOOKBACK_OPTIONS
+            .iter()
+            .filter(|_| filter.filter_type == FilterType::Lookback)
+            .map(|(value, label)| FilterOption {
+                value: value.to_string(),
+                label: label.to_string(),
+            })
+            .collect());
+    }
+
+    // Resolve only this filter's parents, then run its options query with their values
+    let mut ancestors = Vec::new();
+    let mut parent = filter.parent_filter_id.clone();
+    while let Some(id) = parent {
+        let p = all
+            .iter()
+            .find(|f| f.id == id)
+            .ok_or_else(|| FilterError::InvalidParent(format!("No filter {}", id)))?;
+        if ancestors
+            .iter()
+            .any(|a: &NotificationFilterRow| a.id == p.id)
+        {
+            return Err(FilterError::InvalidParent(
+                "Filters narrow each other in a loop".to_string(),
+            ));
+        }
+        ancestors.push(p.clone());
+        parent = p.parent_filter_id.clone();
+    }
+    let resolved = resolve_filters(ctx, &ancestors, selections, now)?;
+    filter_options(ctx, filter, &resolved.params)
+}
+
 fn value_to_string(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
@@ -459,5 +630,73 @@ mod tests {
         // An unknown lookback is an error, not a silent default
         let selections = HashMap::from([("period".to_string(), select(false, &["5x"]))]);
         assert!(resolve_filters(&ctx, &[period], &selections, now).is_err());
+    }
+
+    fn upsert(id: &str, key: &str, parent: Option<&str>) -> UpsertFilter {
+        UpsertFilter {
+            id: id.to_string(),
+            name: id.to_string(),
+            key: key.to_string(),
+            filter_type: FilterType::List,
+            options_query: if parent.is_some() { STORES } else { DISTRICTS }.to_string(),
+            multi_select: true,
+            parent_filter_id: parent.map(|p| p.to_string()),
+        }
+    }
+
+    #[actix_rt::test]
+    async fn test_upsert_delete_and_options() {
+        let (_, _, connection_manager, _) =
+            setup_all("test_upsert_delete_and_options", MockDataInserts::none()).await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let ctx = ServiceContext::as_server_admin(service_provider).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 1, 8, 0, 0).unwrap();
+
+        upsert_filter(&ctx, upsert("district", "district_ids", None)).unwrap();
+        upsert_filter(&ctx, upsert("store", "store_ids", Some("district"))).unwrap();
+
+        // Validation
+        let is_bad = |r: Result<NotificationFilterRow, ModifyFilterError>| {
+            matches!(r, Err(ModifyFilterError::BadUserInput(_)))
+        };
+        assert!(is_bad(upsert_filter(&ctx, upsert("x", "Store Ids", None))));
+        assert!(is_bad(upsert_filter(&ctx, upsert("x", "store_ids", None))));
+        assert!(is_bad(upsert_filter(
+            &ctx,
+            upsert("x", "x_ids", Some("missing"))
+        )));
+        // district narrowed by store would be a loop
+        assert!(is_bad(upsert_filter(
+            &ctx,
+            upsert("district", "district_ids", Some("store"))
+        )));
+        let mut no_query = upsert("x", "x_ids", None);
+        no_query.options_query = "".to_string();
+        assert!(is_bad(upsert_filter(&ctx, no_query)));
+
+        // Options narrowed by the parent's picks
+        let south = HashMap::from([("district".to_string(), select(false, &["s"]))]);
+        let options = options_for_filter(&ctx, "store", &south, now).unwrap();
+        assert_eq!(
+            options,
+            vec![FilterOption {
+                value: "c".to_string(),
+                label: "Store C".to_string()
+            }]
+        );
+        assert_eq!(
+            options_for_filter(&ctx, "store", &HashMap::new(), now)
+                .unwrap()
+                .len(),
+            3
+        );
+
+        // Can't delete a filter another one is narrowed by
+        assert!(delete_filter(&ctx, "district").is_err());
+        delete_filter(&ctx, "store").unwrap();
+        delete_filter(&ctx, "district").unwrap();
     }
 }

@@ -1,3 +1,5 @@
+mod filters;
+use self::filters::*;
 mod mutations;
 use self::mutations::*;
 mod types;
@@ -52,6 +54,24 @@ impl NotificationQueryQueries {
             NotificationQueryConnector::from_domain(configs),
         ))
     }
+
+    /// Report filters set up on the Queries page
+    pub async fn notification_filters(
+        &self,
+        ctx: &Context<'_>,
+    ) -> Result<Vec<NotificationFilterNode>> {
+        notification_filters(ctx)
+    }
+
+    /// Options for one filter's dropdown, narrowed by what's picked for its parents
+    pub async fn notification_filter_options(
+        &self,
+        ctx: &Context<'_>,
+        filter_id: String,
+        selections: Option<Vec<FilterSelectionInput>>,
+    ) -> Result<Vec<FilterOptionNode>> {
+        notification_filter_options(ctx, filter_id, selections.unwrap_or_default())
+    }
 }
 
 #[derive(Default, Clone)]
@@ -81,5 +101,17 @@ impl NotificationQueryMutations {
         id: String,
     ) -> Result<DeleteNotificationQueryResponse> {
         delete_notification_query(ctx, &id)
+    }
+
+    async fn upsert_notification_filter(
+        &self,
+        ctx: &Context<'_>,
+        input: UpsertNotificationFilterInput,
+    ) -> Result<NotificationFilterNode> {
+        upsert_notification_filter(ctx, input)
+    }
+
+    async fn delete_notification_filter(&self, ctx: &Context<'_>, id: String) -> Result<String> {
+        delete_notification_filter(ctx, id)
     }
 }
