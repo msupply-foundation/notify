@@ -25,7 +25,7 @@ impl RecipientQueries {
         let user = validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ServerAdmin,
+                resource: Resource::ReadReportSetup,
             },
         )?;
         let service_context = ctx.service_context(Some(&user))?;
@@ -51,7 +51,7 @@ impl RecipientQueries {
         let user = validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ServerAdmin,
+                resource: Resource::ReadReportSetup,
             },
         )?;
 

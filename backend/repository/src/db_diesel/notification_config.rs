@@ -20,6 +20,7 @@ pub struct NotificationConfigFilter {
     pub title: Option<StringFilter>,
     pub search: Option<String>,
     pub status: Option<EqualFilter<NotificationConfigStatus>>,
+    pub owner_user_id: Option<EqualFilter<String>>,
 }
 
 #[derive(PartialEq, Debug)]
@@ -105,12 +106,14 @@ fn create_filtered_query(filter: Option<NotificationConfigFilter>) -> BoxedNotif
             title,
             search,
             status,
+            owner_user_id,
         } = f;
 
         apply_equal_filter!(query, id, notification_config_dsl::id);
         apply_equal_filter!(query, kind, notification_config_dsl::kind);
         apply_string_filter!(query, title, notification_config_dsl::title);
         apply_equal_filter!(query, status, notification_config_dsl::status);
+        apply_equal_filter!(query, owner_user_id, notification_config_dsl::owner_user_id);
 
         if let Some(search) = search {
             let search_term = format!("%{}%", search);
@@ -124,6 +127,11 @@ fn create_filtered_query(filter: Option<NotificationConfigFilter>) -> BoxedNotif
 impl NotificationConfigFilter {
     pub fn new() -> NotificationConfigFilter {
         NotificationConfigFilter::default()
+    }
+
+    pub fn owner_user_id(mut self, filter: EqualFilter<String>) -> Self {
+        self.owner_user_id = Some(filter);
+        self
     }
 
     pub fn id(mut self, filter: EqualFilter<String>) -> Self {

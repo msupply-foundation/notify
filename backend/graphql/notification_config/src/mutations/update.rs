@@ -31,7 +31,7 @@ pub fn update_notification_config(
     let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::ServerAdmin,
+            resource: Resource::ManageReports,
         },
     )?;
 

@@ -42,7 +42,7 @@ impl NotificationConfigQueries {
         let user = validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ServerAdmin,
+                resource: Resource::ManageReports,
             },
         )?;
 

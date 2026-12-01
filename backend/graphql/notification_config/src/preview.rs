@@ -96,11 +96,32 @@ fn admin(ctx: &Context<'_>) -> Result<(ServiceContext, String)> {
     let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::ServerAdmin,
+            resource: Resource::ManageReports,
         },
     )?;
     let service_context = ctx.service_context(Some(&user))?;
     Ok((service_context, user.user_id))
+}
+
+/// A saved report can only be previewed or tested by someone who can manage it
+fn check_can_manage(service_context: &ServiceContext, id: &str) -> Result<()> {
+    let existing = repository::NotificationConfigRowRepository::new(&service_context.connection)
+        .find_one_by_id(id)
+        .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;
+    match existing {
+        Some(row)
+            if !service::notification_config::query::can_manage(
+                service_context,
+                &row.owner_user_id,
+            ) =>
+        {
+            Err(
+                StandardGraphqlError::BadUserInput("NotificationConfigDoesNotExist".to_string())
+                    .extend(),
+            )
+        }
+        _ => Ok(()),
+    }
 }
 
 pub fn preview_scheduled_notification_query(
@@ -108,6 +129,7 @@ pub fn preview_scheduled_notification_query(
     draft: ScheduledNotificationDraftInput,
 ) -> Result<ScheduledNotificationPreviewNode> {
     let (service_context, _) = admin(ctx)?;
+    check_can_manage(&service_context, &draft.id)?;
     let preview = preview_scheduled_notification(
         &service_context,
         &draft.into(),
@@ -156,6 +178,7 @@ pub fn send_test_scheduled_notification_mutation(
     draft: ScheduledNotificationDraftInput,
 ) -> Result<TestSendNode> {
     let (service_context, user_id) = admin(ctx)?;
+    check_can_manage(&service_context, &draft.id)?;
     let account = UserAccountRowRepository::new(&service_context.connection)
         .find_one_by_id(&user_id)
         .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;

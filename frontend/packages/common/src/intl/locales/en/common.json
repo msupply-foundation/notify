@@ -199,5 +199,6 @@
   "label.reference-name": "Reference Name",
   "label.notification-type": "Notification Type",
   "label.required": "Required",
-  "label.report-filters": "Report filters"
+  "label.report-filters": "Report filters",
+  "permissions.reportadmin": "Report admin (only their own reports)"
 }

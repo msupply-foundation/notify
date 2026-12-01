@@ -33,6 +33,9 @@ pub fn update_notification_config(
         .connection
         .transaction_sync(|connection| {
             let notification_config_row = validate(connection, &updated_notification_config)?;
+            if !super::query::can_manage(ctx, &notification_config_row.owner_user_id) {
+                return Err(ModifyNotificationConfigError::NotificationConfigDoesNotExist);
+            }
             let updated_notification_config_row =
                 generate(updated_notification_config.clone(), notification_config_row)?;
             NotificationConfigRowRepository::new(connection)

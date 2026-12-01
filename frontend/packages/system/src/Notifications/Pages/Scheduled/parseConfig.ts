@@ -16,10 +16,16 @@ export function parseScheduledNotificationConfig(
   if (!config) return null;
   try {
     const { configurationData, ...rest } = config;
+    const parsed = JSON.parse(configurationData);
+    // A new report starts with a ready-made subject and message
+    const isNew = Object.keys(parsed).length === 0;
 
     return {
       ...defaultSchedulerNotification,
-      ...JSON.parse(configurationData),
+      ...(isNew
+        ? { subjectTemplate: config.title, bodyTemplate: DEFAULT_BODY }
+        : {}),
+      ...parsed,
       ...rest,
     };
   } catch (e) {
@@ -36,6 +42,10 @@ export function parseScheduledNotificationConfig(
     };
   }
 }
+
+/** Plain text; {{ recipient.name }} is filled in for each recipient */
+export const DEFAULT_BODY =
+  'Hello {{ recipient.name }},\n\nHere is your scheduled report.\n\nThis email was sent automatically by mSupply Notify.';
 
 export const defaultSchedulerNotification: ScheduledNotification = {
   id: FnUtils.generateUUID(),

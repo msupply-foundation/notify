@@ -21,6 +21,7 @@ table! {
         last_run_datetime -> Nullable<Timestamp>,
         next_due_datetime -> Nullable<Timestamp>,
         msupply_user_ids -> Text,
+        owner_user_id -> Nullable<Text>,
     }
 }
 
@@ -95,6 +96,8 @@ pub struct NotificationConfigRow {
     pub last_run_datetime: Option<NaiveDateTime>,
     pub next_due_datetime: Option<NaiveDateTime>,
     pub msupply_user_ids: String, // JSON array of mSupply user ids
+    /// User who created it; report admins only manage their own
+    pub owner_user_id: Option<String>,
 }
 
 pub struct NotificationConfigRowRepository<'a> {

@@ -109,6 +109,18 @@ pub struct FilterSelectionInput {
     pub values: Vec<String>,
 }
 
+/// Reading filters and their options: report admins too (they pick values)
+fn read_context(ctx: &Context<'_>) -> Result<service::service_provider::ServiceContext> {
+    let user = validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::ReadReportSetup,
+        },
+    )?;
+    Ok(ctx.service_context(Some(&user))?)
+}
+
+/// Setting filters up: server admins only (they contain SQL)
 fn admin_context(ctx: &Context<'_>) -> Result<service::service_provider::ServiceContext> {
     let user = validate_auth(
         ctx,
@@ -140,7 +152,7 @@ fn filter_error(error: FilterError) -> Error {
 }
 
 pub fn notification_filters(ctx: &Context<'_>) -> Result<Vec<NotificationFilterNode>> {
-    let service_context = admin_context(ctx)?;
+    let service_context = read_context(ctx)?;
     let rows = NotificationFilterRowRepository::new(&service_context.connection)
         .find_all()
         .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;
@@ -152,7 +164,7 @@ pub fn notification_filter_options(
     filter_id: String,
     selections: Vec<FilterSelectionInput>,
 ) -> Result<Vec<FilterOptionNode>> {
-    let service_context = admin_context(ctx)?;
+    let service_context = read_context(ctx)?;
     let selections: HashMap<String, FilterSelection> = selections
         .into_iter()
         .map(|s| {

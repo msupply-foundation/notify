@@ -13,6 +13,7 @@ import {
   AppNavLink,
   useIsMediumScreen,
   useAuthContext,
+  PermissionNode,
   useLocation,
   EnvUtils,
   UsersIcon,
@@ -135,7 +136,9 @@ export const AppDrawer: React.FC = () => {
   const t = useTranslation(['host']);
   const isMediumScreen = useIsMediumScreen();
   const drawer = useDrawer();
-  const { logout } = useAuthContext();
+  const { logout, hasPermission } = useAuthContext();
+  // Report admins only manage their own reports; setup pages are for server admins
+  const isServerAdmin = hasPermission(PermissionNode.ServerAdmin);
   const location = useLocation();
 
   React.useEffect(() => {
@@ -199,42 +202,54 @@ export const AppDrawer: React.FC = () => {
               icon={<ListIcon fontSize="small" color="primary" />}
               text={t('notification-events')}
             />
-            <AppNavLink
-              to={AppRoute.Recipients}
-              icon={<SuppliersIcon fontSize="small" color="primary" />}
-              text={t('recipients')}
-            />
-            <AppNavLink
-              to={RouteBuilder.create(AppRoute.Recipients)
-                .addPart(AppRoute.RecipientLists)
-                .build()}
-              icon={<SidebarIcon fontSize="small" color="primary" />}
-              text={t('recipient-lists')}
-            />
-            <AppNavLink
-              to={RouteBuilder.create(AppRoute.Recipients)
-                .addPart(AppRoute.SqlRecipientLists)
-                .build()}
-              icon={<PersonSearchIcon fontSize="small" color="primary" />}
-              text={t('sql-recipient-lists')}
-            />
-            <AppNavLink
-              to={RouteBuilder.create(AppRoute.Queries).build()}
-              icon={<SearchIcon fontSize="small" color="primary" />}
-              text={t('label.queries')}
-            />
-            <AppNavLink
-              to={RouteBuilder.create(AppRoute.Queries)
-                .addPart(AppRoute.Filters)
-                .build()}
-              icon={<FilterIcon fontSize="small" color="primary" />}
-              text={t('label.report-filters')}
-            />
-            <AppNavLink
-              to={AppRoute.UserAccounts}
-              icon={<UsersIcon fontSize="small" color="primary" />}
-              text={t('users')}
-            />
+            {isServerAdmin && (
+              <AppNavLink
+                to={AppRoute.Recipients}
+                icon={<SuppliersIcon fontSize="small" color="primary" />}
+                text={t('recipients')}
+              />
+            )}
+            {isServerAdmin && (
+              <AppNavLink
+                to={RouteBuilder.create(AppRoute.Recipients)
+                  .addPart(AppRoute.RecipientLists)
+                  .build()}
+                icon={<SidebarIcon fontSize="small" color="primary" />}
+                text={t('recipient-lists')}
+              />
+            )}
+            {isServerAdmin && (
+              <AppNavLink
+                to={RouteBuilder.create(AppRoute.Recipients)
+                  .addPart(AppRoute.SqlRecipientLists)
+                  .build()}
+                icon={<PersonSearchIcon fontSize="small" color="primary" />}
+                text={t('sql-recipient-lists')}
+              />
+            )}
+            {isServerAdmin && (
+              <AppNavLink
+                to={RouteBuilder.create(AppRoute.Queries).build()}
+                icon={<SearchIcon fontSize="small" color="primary" />}
+                text={t('label.queries')}
+              />
+            )}
+            {isServerAdmin && (
+              <AppNavLink
+                to={RouteBuilder.create(AppRoute.Queries)
+                  .addPart(AppRoute.Filters)
+                  .build()}
+                icon={<FilterIcon fontSize="small" color="primary" />}
+                text={t('label.report-filters')}
+              />
+            )}
+            {isServerAdmin && (
+              <AppNavLink
+                to={AppRoute.UserAccounts}
+                icon={<UsersIcon fontSize="small" color="primary" />}
+                text={t('users')}
+              />
+            )}
           </List>
         </UpperListContainer>
         <LowerListContainer>
@@ -246,11 +261,13 @@ export const AppDrawer: React.FC = () => {
               text={t('docs')}
               trustedSite={true}
             />
-            <AppNavLink
-              to={AppRoute.Admin}
-              icon={<SettingsIcon fontSize="small" color="primary" />}
-              text={t('admin')}
-            />
+            {isServerAdmin && (
+              <AppNavLink
+                to={AppRoute.Admin}
+                icon={<SettingsIcon fontSize="small" color="primary" />}
+                text={t('admin')}
+              />
+            )}
             <AppNavLink
               to={AppRoute.Login}
               icon={<LogoutIcon fontSize="small" color="primary" />}
