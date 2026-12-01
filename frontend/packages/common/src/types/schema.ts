@@ -787,6 +787,8 @@ export type PasswordResetResponseMessage = {
 
 export enum PermissionNode {
   Reader = 'READER',
+  /** Manages only the reports they created */
+  ReportAdmin = 'REPORT_ADMIN',
   ServerAdmin = 'SERVER_ADMIN'
 }
 
