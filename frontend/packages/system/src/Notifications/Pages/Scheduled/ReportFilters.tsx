@@ -7,6 +7,7 @@ import {
   useTranslation,
 } from '@notify-frontend/common';
 import {
+  NotificationFilterRowFragment,
   NotificationQueryRowFragment,
   useNotificationFilters,
 } from '../../../Queries/api';
@@ -25,23 +26,14 @@ export {
   usesKey,
 } from '../../../Queries/Filters/FilterPickers';
 
-interface ReportFiltersProps {
-  draft: ScheduledNotification;
-  onUpdate: (patch: Partial<ScheduledNotification>) => void;
-  queries: NotificationQueryRowFragment[];
-}
-
-/** The filters a report's queries use, and an Excel split choice */
-export const ReportFilters = ({
-  draft,
-  onUpdate,
-  queries,
-}: ReportFiltersProps) => {
-  const t = useTranslation('system');
+/** The filters a report uses: its queries', its recipient lists', and the split */
+export const useReportFilters = (
+  draft: ScheduledNotification,
+  queries: NotificationQueryRowFragment[]
+) => {
   const { data: filters } = useNotificationFilters();
   const { data: sqlRecipientLists } = useSqlRecipientLists({ first: 1000 });
-  // Recipient lists can use filters too
-  const queriesSql = queries
+  const sql = queries
     .filter(q => draft.notificationQueryIds.includes(q.id))
     .map(q => q.query)
     .concat(
@@ -49,45 +41,54 @@ export const ReportFilters = ({
         .filter(l => draft.sqlRecipientListIds.includes(l.id))
         .map(l => l.query)
     );
-  const used = applicableFilters(
-    filters ?? [],
-    queriesSql,
-    draft.splitByFilterId
-  );
-  if (!used.length) return null;
+  return applicableFilters(filters ?? [], sql, draft.splitByFilterId);
+};
 
+/** Filter dropdowns in a row, like Grafana variables */
+export const ReportFilterBar = ({
+  draft,
+  onUpdate,
+  used,
+}: {
+  draft: ScheduledNotification;
+  onUpdate: (patch: Partial<ScheduledNotification>) => void;
+  used: NotificationFilterRowFragment[];
+}) =>
+  used.length ? (
+    <FilterPickers
+      used={used}
+      selections={draft.filterSelections}
+      onChange={filterSelections => onUpdate({ filterSelections })}
+    />
+  ) : null;
+
+/** Excel only: one tab per value of a list filter, or one per query */
+export const ExcelTabsSelect = ({
+  draft,
+  onUpdate,
+  used,
+}: {
+  draft: ScheduledNotification;
+  onUpdate: (patch: Partial<ScheduledNotification>) => void;
+  used: NotificationFilterRowFragment[];
+}) => {
+  const t = useTranslation('system');
   const listFilters = used.filter(f => f.filterType === FilterTypeNode.List);
-
+  if (!listFilters.length) return null;
   return (
-    <Box display="flex" flexDirection="column" gap={2}>
-      <Typography sx={{ fontSize: '12px' }}>
-        {t('message.report-filters-help')}
-      </Typography>
-      <FilterPickers
-        used={used}
-        selections={draft.filterSelections}
-        onChange={filterSelections => onUpdate({ filterSelections })}
+    <Box>
+      <Typography sx={{ fontSize: '10px' }}>{t('label.split-tabs')}</Typography>
+      <Select
+        value={draft.splitByFilterId ?? ''}
+        onChange={e => onUpdate({ splitByFilterId: e.target.value || null })}
+        options={[
+          { value: '', label: t('label.no-split') },
+          ...listFilters.map(f => ({
+            value: f.id,
+            label: t('label.split-by', { name: f.name }),
+          })),
+        ]}
       />
-      {draft.output === 'excel' && listFilters.length > 0 && (
-        <Box>
-          <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
-            {t('label.split-tabs')}
-          </Typography>
-          <Select
-            value={draft.splitByFilterId ?? ''}
-            onChange={e =>
-              onUpdate({ splitByFilterId: e.target.value || null })
-            }
-            options={[
-              { value: '', label: t('label.no-split') },
-              ...listFilters.map(f => ({
-                value: f.id,
-                label: t('label.split-by', { name: f.name }),
-              })),
-            ]}
-          />
-        </Box>
-      )}
     </Box>
   );
 };

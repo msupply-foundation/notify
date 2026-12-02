@@ -31,7 +31,11 @@ import {
 import { SqlQuerySelector } from '../../components';
 import { useNotificationQueries } from 'packages/system/src/Queries/api';
 import { validateTemplate } from './tera';
-import { ReportFilters } from './ReportFilters';
+import {
+  ExcelTabsSelect,
+  ReportFilterBar,
+  useReportFilters,
+} from './ReportFilters';
 import { excelFileName } from './excelFileName';
 import {
   browserTimeZone,
@@ -80,6 +84,7 @@ export const ScheduledNotificationEditForm = ({
   const startTime = new Date(draft.scheduleStartTime);
   const timeZone = draft.scheduleTimeZone ?? browserTimeZone();
   const queries = data?.nodes ?? [];
+  const usedFilters = useReportFilters(draft, queries);
 
   // Parameter names across all parameter sets, for naming tabs
   const parameterNames = Array.from(
@@ -174,6 +179,15 @@ export const ScheduledNotificationEditForm = ({
 
   return (
     <Box paddingTop={1} width={'100%'} paddingRight={'14px'}>
+      {usedFilters.length > 0 && (
+        <Box paddingX={1} paddingBottom={1}>
+          <ReportFilterBar
+            draft={draft}
+            onUpdate={onUpdate}
+            used={usedFilters}
+          />
+        </Box>
+      )}
       <Tabs
         value={tab}
         onChange={(_, key) => goTo(key)}
@@ -216,16 +230,6 @@ export const ScheduledNotificationEditForm = ({
               }}
             />
           </Box>
-          <FormRow title={t('label.report-filters')}>
-            <ReportFilters
-              draft={draft}
-              onUpdate={onUpdate}
-              queries={queries}
-            />
-            <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
-              {t('message.data-tab-filters-help')}
-            </Typography>
-          </FormRow>
           <FormRow title={t('label.parameter-sets')}>
             <Box display="flex" alignItems="center" gap={1}>
               <Typography sx={{ fontSize: '12px' }}>
@@ -310,6 +314,11 @@ export const ScheduledNotificationEditForm = ({
                     />
                   </Box>
                 )}
+                <ExcelTabsSelect
+                  draft={draft}
+                  onUpdate={onUpdate}
+                  used={usedFilters}
+                />
                 <Box>
                   <Typography sx={{ fontSize: '10px' }}>
                     {t('label.tab-name-parameter')}

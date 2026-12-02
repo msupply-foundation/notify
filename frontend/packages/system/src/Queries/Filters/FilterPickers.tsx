@@ -4,7 +4,6 @@ import TextField from '@mui/material/TextField';
 import {
   BasicTextInput,
   Box,
-  Checkbox,
   FilterSelectionInput,
   FilterTypeNode,
   Select,
@@ -124,7 +123,7 @@ const NONE: FilterPick = { all: false, values: [] };
 const defaultPick = (f: NotificationFilterRowFragment) =>
   f.filterType === FilterTypeNode.List && !f.includeAll ? NONE : ALL;
 
-/** A dropdown (or box) for each filter, parents first; each narrows the next */
+/** One label + dropdown per filter in a row, like Grafana variables; parents narrow children */
 export const FilterPickers = ({
   used,
   selections,
@@ -134,7 +133,6 @@ export const FilterPickers = ({
   selections: Record<string, FilterPick>;
   onChange: (selections: Record<string, FilterPick>) => void;
 }) => {
-  const t = useTranslation('system');
   const selectionOf = (f: NotificationFilterRowFragment) =>
     selections[f.id] ?? defaultPick(f);
   const setSelection = (id: string, selection: FilterPick) =>
@@ -154,43 +152,64 @@ export const FilterPickers = ({
   };
 
   return (
-    <Box display="flex" flexDirection="column" gap={2}>
+    <Box display="flex" flexWrap="wrap" gap={1} alignItems="center">
       {used.map(f => (
-        <Box key={f.id}>
-          <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
+        <Box
+          key={f.id}
+          display="flex"
+          alignItems="stretch"
+          sx={{
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: '8px',
+            overflow: 'hidden',
+            backgroundColor: 'background.paper',
+          }}
+        >
+          <Box
+            display="flex"
+            alignItems="center"
+            paddingX={1.5}
+            sx={{
+              backgroundColor: 'background.menu',
+              fontSize: '13px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
             {f.name}
-            {f.parentFilterId &&
-              ` · ${t('label.narrowed-by')} ${
-                used.find(p => p.id === f.parentFilterId)?.name ?? ''
-              }`}
-          </Typography>
-          {f.filterType === FilterTypeNode.List && (
-            <ListFilterPicker
-              filter={f}
-              selection={selectionOf(f)}
-              parentSelections={ancestorSelections(f)}
-              onChange={s => setSelection(f.id, s)}
-            />
-          )}
-          {f.filterType === FilterTypeNode.Lookback && (
-            <LookbackPicker
-              selection={selectionOf(f)}
-              onChange={s => setSelection(f.id, s)}
-            />
-          )}
-          {f.filterType === FilterTypeNode.Text && (
-            <BasicTextInput
-              value={selectionOf(f).values[0] ?? ''}
-              onChange={e =>
-                setSelection(f.id, { all: false, values: [e.target.value] })
-              }
-            />
-          )}
+          </Box>
+          <Box display="flex" alignItems="center" paddingX={0.5}>
+            {f.filterType === FilterTypeNode.List && (
+              <ListFilterPicker
+                filter={f}
+                selection={selectionOf(f)}
+                parentSelections={ancestorSelections(f)}
+                onChange={s => setSelection(f.id, s)}
+              />
+            )}
+            {f.filterType === FilterTypeNode.Lookback && (
+              <LookbackPicker
+                selection={selectionOf(f)}
+                onChange={s => setSelection(f.id, s)}
+              />
+            )}
+            {f.filterType === FilterTypeNode.Text && (
+              <BasicTextInput
+                value={selectionOf(f).values[0] ?? ''}
+                onChange={e =>
+                  setSelection(f.id, { all: false, values: [e.target.value] })
+                }
+              />
+            )}
+          </Box>
         </Box>
       ))}
     </Box>
   );
 };
+
+const ALL_OPTION = { value: '__all__', label: '' };
 
 const ListFilterPicker = ({
   filter,
@@ -211,6 +230,7 @@ const ListFilterPicker = ({
     error,
     isFetching,
   } = useNotificationFilterOptions(filter.id, parentSelections);
+  const empty = filter.includeAll ? ALL : NONE;
 
   // All was picked before the filter stopped offering it
   useEffect(() => {
@@ -223,7 +243,7 @@ const ListFilterPicker = ({
     const keep = selection.values.filter(v => options.some(o => o.value === v));
     const removed = selection.values.length - keep.length;
     if (removed > 0) {
-      onChange({ all: keep.length === 0 && filter.includeAll, values: keep });
+      onChange(keep.length ? { all: false, values: keep } : empty);
       warning(
         t('message.picks-removed', { count: removed, name: filter.name })
       )();
@@ -232,61 +252,80 @@ const ListFilterPicker = ({
 
   if (isError) {
     return (
-      <Typography sx={{ color: 'error.main', fontSize: '12px' }}>
+      <Typography
+        sx={{
+          color: 'error.main',
+          fontSize: '12px',
+          padding: 1,
+          maxWidth: 400,
+        }}
+      >
         {(error as Error)?.message}
       </Typography>
     );
   }
 
+  const all = {
+    ...ALL_OPTION,
+    label: `${t('label.all')}${options ? ` (${options.length})` : ''}`,
+  };
+  const choices = [...(filter.includeAll ? [all] : []), ...(options ?? [])];
   const picked = (options ?? []).filter(o =>
     selection.values.includes(o.value)
   );
+  const isAll = selection.all && filter.includeAll;
 
   return (
-    <Box display="flex" flexDirection="column" gap={0.5}>
-      {filter.includeAll && (
-        <Box display="flex" alignItems="center" gap={1}>
-          <Checkbox
-            id={`all-${filter.id}`}
-            checked={selection.all}
-            onClick={() =>
-              onChange(
-                selection.all
-                  ? { all: false, values: [] }
-                  : { all: true, values: [] }
-              )
-            }
-          />
-          <label htmlFor={`all-${filter.id}`}>
-            {t('label.all-including-later')}
-            {options && ` (${options.length})`}
-          </label>
-        </Box>
-      )}
-      {!(selection.all && filter.includeAll) && (
-        <Autocomplete
-          multiple={filter.multiSelect}
-          loading={isFetching}
-          options={options ?? []}
-          value={filter.multiSelect ? picked : picked[0] ?? null}
-          getOptionLabel={o => o.label}
-          isOptionEqualToValue={(a, b) => a.value === b.value}
-          disableCloseOnSelect={filter.multiSelect}
-          onChange={(_, value) => {
-            const values = Array.isArray(value)
-              ? value.map(v => v.value)
-              : value
-              ? [value.value]
-              : [];
-            onChange({ all: false, values });
-          }}
-          renderInput={params => (
-            <TextField {...params} size="small" placeholder={filter.name} />
-          )}
-          sx={{ maxWidth: 600 }}
+    <Autocomplete
+      multiple={filter.multiSelect}
+      loading={isFetching}
+      options={choices}
+      value={
+        filter.multiSelect
+          ? isAll
+            ? [all]
+            : picked
+          : isAll
+          ? all
+          : picked[0] ?? null
+      }
+      getOptionLabel={o => o.label}
+      isOptionEqualToValue={(a, b) => a.value === b.value}
+      disableCloseOnSelect={filter.multiSelect}
+      disableClearable={filter.includeAll}
+      limitTags={2}
+      size="small"
+      onChange={(_, value) => {
+        const list = (Array.isArray(value) ? value : value ? [value] : []).map(
+          v => v.value
+        );
+        const added = list[list.length - 1];
+        // Picking All clears the rest; picking a value clears All
+        if (added === ALL_OPTION.value) onChange(ALL);
+        else {
+          const values = list.filter(v => v !== ALL_OPTION.value);
+          onChange(values.length ? { all: false, values } : empty);
+        }
+      }}
+      renderInput={params => (
+        <TextField
+          {...params}
+          variant="standard"
+          placeholder={picked.length || isAll ? '' : t('label.pick')}
+          InputProps={{ ...params.InputProps, disableUnderline: true }}
         />
       )}
-    </Box>
+      renderOption={(props, o) => (
+        <li
+          {...props}
+          key={o.value}
+          title={o === all ? t('label.all-including-later') : undefined}
+        >
+          {o.label}
+        </li>
+      )}
+      sx={{ minWidth: 200, maxWidth: 520 }}
+    />
   );
 };
 
@@ -306,13 +345,13 @@ const LookbackPicker = ({
   }, []);
   const now = new Date();
   return (
-    <Box display="flex" alignItems="center" gap={2}>
+    <Box display="flex" alignItems="center" gap={1} paddingRight={1}>
       <Select
         value={code}
         onChange={e => onChange({ all: false, values: [e.target.value] })}
         options={LOOKBACK_OPTIONS}
       />
-      <Typography sx={{ fontSize: '12px' }}>
+      <Typography sx={{ fontSize: '11px', color: 'gray.main' }}>
         {t('message.lookback-dates', {
           from: lookbackStart(code, now).toLocaleDateString(),
           to: now.toLocaleDateString(),

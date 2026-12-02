@@ -158,7 +158,7 @@
   "label.split-tabs": "Excel tabs",
   "label.no-split": "One tab per query",
   "label.split-by": "One tab per {{name}}",
-  "message.lookback-dates": "Data from {{from}} to {{to}} (counted back from when it sends)",
+  "message.lookback-dates": "{{from}} – {{to}}",
   "label.preview": "Preview",
   "button.send-test-to-me": "Send test to me",
   "message.preview-would-not-send": "This report would not be sent",
@@ -199,7 +199,7 @@
   "message.tab-needs-body": "add a body",
   "message.tab-needs-recipients": "add at least one recipient",
   "message.no-recipients-yet": "Nobody gets this report yet.",
-  "message.data-tab-filters-help": "Filters appear here once a picked query uses one. Set filters up under Report filters.",
   "message.parameter-sets-from-query": "One send per row of the parameter query.",
-  "message.parameter-sets-count": "{{count, number}} parameter sets. Each set sends a separate report."
+  "message.parameter-sets-count": "{{count, number}} parameter sets. Each set sends a separate report.",
+  "label.pick": "Pick…"
 }
