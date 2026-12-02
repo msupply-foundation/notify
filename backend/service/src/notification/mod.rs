@@ -1,7 +1,7 @@
 use crate::service_provider::ServiceContext;
 use crate::settings::Settings;
 use async_trait::async_trait;
-use chrono::{Duration, Utc};
+use chrono::Utc;
 use lettre::address::AddressError;
 use repository::{
     NotificationAttachmentRowRepository, NotificationEventRow, NotificationEventRowRepository,
@@ -15,9 +15,6 @@ use tera::Tera;
 
 pub mod enqueue;
 pub mod renderer;
-
-pub static MAX_SEND_ATTEMPTS: i32 = 3;
-pub static RETRY_DELAY_MINUTES: i64 = 15; // Doubles each retry
 
 // We use a trait for NotificationService to allow mocking in tests
 #[async_trait(?Send)]
@@ -110,6 +107,8 @@ impl NotificationServiceTrait for NotificationService {
 
         let repo = NotificationEventRowRepository::new(&ctx.connection);
         let queued_notifications = repo.un_sent()?;
+        let sending = ctx.service_provider.settings.sending.clone();
+        let max_attempts = sending.attempts();
 
         let mut error_count = 0;
         let mut sent_count = 0;
@@ -179,17 +178,17 @@ impl NotificationServiceTrait for NotificationService {
                             // Failed to send
                             notification.updated_at = Utc::now().naive_utc();
                             notification.send_attempts += 1;
-                            if notification.send_attempts >= MAX_SEND_ATTEMPTS {
+                            if notification.send_attempts >= max_attempts {
                                 log::error!(
                                     "Failed to send email {} to {} after {} attempts - {:?}",
                                     notification.id,
                                     notification.to_address,
-                                    MAX_SEND_ATTEMPTS,
+                                    max_attempts,
                                     send_error
                                 );
                                 notification.error_message = Some(format!(
                                     "Failed to send email after {} attempts - {:?}",
-                                    MAX_SEND_ATTEMPTS, send_error
+                                    max_attempts, send_error
                                 ));
                                 notification.status = NotificationEventStatus::Failed;
                             } else if send_error.is_permanent() {
@@ -209,16 +208,8 @@ impl NotificationServiceTrait for NotificationService {
                                 );
                                 notification.error_message = Some(format!("{:?}", send_error));
                                 notification.status = NotificationEventStatus::Errored;
-                                notification.retry_at = Some(
-                                    Utc::now().naive_utc()
-                                        + Duration::minutes(
-                                            RETRY_DELAY_MINUTES
-                                                * i64::pow(
-                                                    2,
-                                                    notification.send_attempts as u32 - 1,
-                                                ),
-                                        ),
-                                )
+                                notification.retry_at =
+                                    Some(sending.retry_at(notification.send_attempts))
                             }
                             error_count += 1;
                             repo.update_one(&notification)?;
@@ -264,12 +255,12 @@ impl NotificationServiceTrait for NotificationService {
                             }
                             Err(TelegramError::Temporary(e)) => {
                                 notification.send_attempts += 1;
-                                if notification.send_attempts >= MAX_SEND_ATTEMPTS {
+                                if notification.send_attempts >= max_attempts {
                                     log::error!(
                                     "Failed to send telegram message {} to {} after {} attempts - {:?}",
                                     notification.id,
                                     notification.to_address,
-                                    MAX_SEND_ATTEMPTS,
+                                    max_attempts,
                                     e
                                 );
                                     notification.error_message = Some(format!("{:?}", e));
@@ -283,6 +274,8 @@ impl NotificationServiceTrait for NotificationService {
                                 );
                                     notification.error_message = Some(format!("{:?}", e));
                                     notification.status = NotificationEventStatus::Errored;
+                                    notification.retry_at =
+                                        Some(sending.retry_at(notification.send_attempts));
                                 }
 
                                 notification.updated_at = Utc::now().naive_utc();

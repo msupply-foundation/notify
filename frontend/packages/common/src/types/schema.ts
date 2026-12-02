@@ -791,6 +791,8 @@ export type NotificationEventNode = {
   notificationConfig?: Maybe<NotificationConfigNode>;
   notificationConfigId?: Maybe<Scalars['String']['output']>;
   notificationType: NotificationTypeNode;
+  /** When a failed send will be tried again */
+  retryAt?: Maybe<Scalars['DateTime']['output']>;
   sendAttempts: Scalars['Int']['output'];
   sentAt?: Maybe<Scalars['DateTime']['output']>;
   status: EventStatus;

@@ -199,5 +199,6 @@
   "message.tab-needs-recipients": "add at least one recipient",
   "message.no-recipients-yet": "Nobody gets this report yet.",
   "label.pick": "Pick…",
-  "label.data-preview": "Data preview"
+  "label.data-preview": "Data preview",
+  "message.retry-scheduled": "Tried {{count}} times so far. Trying again:"
 }

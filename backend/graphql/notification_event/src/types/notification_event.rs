@@ -66,6 +66,13 @@ impl NotificationEventNode {
         }
     }
 
+    /// When a failed send will be tried again
+    pub async fn retry_at(&self) -> Option<DateTime<Utc>> {
+        self.row()
+            .retry_at
+            .map(|at| DateTime::<Utc>::from_utc(at, Utc))
+    }
+
     pub async fn status(&self) -> EventStatus {
         EventStatus::from_domain(&self.row().status)
     }
