@@ -30,6 +30,9 @@ import { DraftNotificationQuery } from './types';
 import { useUpdateNotificationQuery } from '../api';
 import { NotificationQueryRowFragment } from '../api/operations.generated';
 import { SidePanel } from './SidePanel';
+import { ClockIcon } from '@common/icons';
+import { VersionHistoryModal } from '../../shared/VersionHistoryModal';
+import { useQueryVersions, useRestoreQueryVersion } from '../api';
 import { FiltersForSql, useFiltersForSql } from '../Filters/FiltersForSql';
 
 const createNotificationQuery = (
@@ -94,10 +97,12 @@ export const QueryEditor = ({
     setIsSaved(false);
   };
 
+  const [userQueryParameters, setUserQueryParameters] =
+    useLocalStorage('/query_parameters');
 
-  const [userQueryParameters, setUserQueryParameters] = useLocalStorage('/query_parameters');
-
-  const [queryParams, setQueryParams] = useState<KeyedParams>(userQueryParameters ?? {});
+  const [queryParams, setQueryParams] = useState<KeyedParams>(
+    userQueryParameters ?? {}
+  );
   const onUpdateQueryParams = (key: string, value: string) => {
     const patch = { [key]: value };
     setQueryParams({ ...queryParams, ...patch });
@@ -105,6 +110,19 @@ export const QueryEditor = ({
 
   const { mutateAsync: update, isLoading: updateIsLoading } =
     useUpdateNotificationQuery();
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const versions = useQueryVersions(draft.id, historyOpen);
+  const { mutateAsync: restore, isLoading: isRestoring } =
+    useRestoreQueryVersion();
+  const onRestore = async (versionId: string) => {
+    const result = await restore({ versionId });
+    const restored = result.restoreQueryVersion;
+    if (restored.__typename === 'NotificationQueryNode') {
+      setDraft(createNotificationQuery(restored));
+      setIsSaved(true);
+    }
+  };
 
   const onSave = async (draft: DraftNotificationQuery) => {
     const { id, name, referenceName, description, query } = draft;
@@ -124,7 +142,7 @@ export const QueryEditor = ({
   };
 
   const allParamsSet = typedParams.every(param => {
-    return queryParams[param] !== (undefined && "");
+    return queryParams[param] !== (undefined && '');
   });
 
   let testQueryButton = (
@@ -159,6 +177,15 @@ export const QueryEditor = ({
   }
   return (
     <>
+      {historyOpen && (
+        <VersionHistoryModal
+          onClose={() => setHistoryOpen(false)}
+          versions={versions.data}
+          isLoading={versions.isLoading}
+          isRestoring={isRestoring}
+          onRestore={onRestore}
+        />
+      )}
       <SidePanel
         params={typedParams}
         queryParams={queryParams}
@@ -302,6 +329,14 @@ export const QueryEditor = ({
               )}
             </Box>
             <Box flex={1} display="flex" justifyContent="flex-end" gap={2}>
+              <LoadingButton
+                isLoading={false}
+                variant="outlined"
+                startIcon={<ClockIcon />}
+                onClick={() => setHistoryOpen(true)}
+              >
+                {t('button.history')}
+              </LoadingButton>
               {testQueryButton}
               <LoadingButton
                 startIcon={<SaveIcon />}

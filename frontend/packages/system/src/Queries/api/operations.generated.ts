@@ -95,6 +95,20 @@ export type ReorderNotificationFiltersMutationVariables = Types.Exact<{
 
 export type ReorderNotificationFiltersMutation = { __typename: 'FullMutation', reorderNotificationFilters: boolean };
 
+export type QueryVersionsQueryVariables = Types.Exact<{
+  id: Types.Scalars['String']['input'];
+}>;
+
+
+export type QueryVersionsQuery = { __typename: 'FullQuery', queryVersions: Array<{ __typename: 'VersionNode', id: string, version: number, createdAt: string, note: string, data: string, userName?: string | null }> };
+
+export type RestoreQueryVersionMutationVariables = Types.Exact<{
+  versionId: Types.Scalars['String']['input'];
+}>;
+
+
+export type RestoreQueryVersionMutation = { __typename: 'FullMutation', restoreQueryVersion: { __typename: 'NotificationQueryNode', id: string, name: string, referenceName: string, description: string, query: string, requiredParameters: Array<string> } };
+
 export const NotificationQueryRowFragmentDoc = gql`
     fragment NotificationQueryRow on NotificationQueryNode {
   id
@@ -215,6 +229,27 @@ export const ReorderNotificationFiltersDocument = gql`
   reorderNotificationFilters(ids: $ids)
 }
     `;
+export const QueryVersionsDocument = gql`
+    query queryVersions($id: String!) {
+  queryVersions(id: $id) {
+    id
+    version
+    createdAt
+    note
+    data
+    userName
+  }
+}
+    `;
+export const RestoreQueryVersionDocument = gql`
+    mutation restoreQueryVersion($versionId: String!) {
+  restoreQueryVersion(versionId: $versionId) {
+    ... on NotificationQueryNode {
+      ...NotificationQueryRow
+    }
+  }
+}
+    ${NotificationQueryRowFragmentDoc}`;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -258,6 +293,12 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     ReorderNotificationFilters(variables: ReorderNotificationFiltersMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<ReorderNotificationFiltersMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<ReorderNotificationFiltersMutation>(ReorderNotificationFiltersDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'ReorderNotificationFilters', 'mutation');
+    },
+    queryVersions(variables: QueryVersionsQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<QueryVersionsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<QueryVersionsQuery>(QueryVersionsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'queryVersions', 'query');
+    },
+    restoreQueryVersion(variables: RestoreQueryVersionMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<RestoreQueryVersionMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<RestoreQueryVersionMutation>(RestoreQueryVersionDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'restoreQueryVersion', 'mutation');
     }
   };
 }

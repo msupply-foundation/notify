@@ -51,6 +51,8 @@ interface BaseNotificationEditPageProps<T extends BaseNotificationConfig> {
   showRunButton?: boolean;
   /** The form has its own recipients section */
   recipientsInForm?: boolean;
+  /** More buttons for the top bar, e.g. History */
+  extraAppBarButtons?: React.ReactNode;
   draft: T;
   setDraft: Dispatch<React.SetStateAction<T>>;
   onSave: (draft: T) => Promise<void>;
@@ -66,6 +68,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
   allowParameterSets = false,
   showRunButton = false,
   recipientsInForm = false,
+  extraAppBarButtons,
   draft,
   setDraft,
   onSave,
@@ -190,6 +193,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
             parameterQueryId={draft.parameterQueryId}
           />
           <AppBarButtonsPortal sx={{ display: 'flex', gap: '14px' }}>
+            {extraAppBarButtons}
             <BaseButton
               onClick={() => {
                 navigate(

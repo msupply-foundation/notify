@@ -107,3 +107,26 @@ mutation SendTestScheduledNotification(
     emailCount
   }
 }
+
+query reportVersions($id: String!) {
+  reportVersions(id: $id) {
+    ...VersionRow
+  }
+}
+
+fragment VersionRow on VersionNode {
+  id
+  version
+  createdAt
+  note
+  data
+  userName
+}
+
+mutation restoreReportVersion($versionId: String!) {
+  restoreReportVersion(versionId: $versionId) {
+    ... on NotificationConfigNode {
+      ...NotificationConfigRow
+    }
+  }
+}

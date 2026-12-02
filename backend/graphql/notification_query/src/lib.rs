@@ -73,6 +73,31 @@ impl NotificationQueryQueries {
         notification_filter_test_values(ctx, sql, selections.unwrap_or_default())
     }
 
+    /// Saved versions of a query, newest first
+    pub async fn query_versions(
+        &self,
+        ctx: &Context<'_>,
+        id: String,
+    ) -> Result<Vec<graphql_types::types::VersionNode>> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::ServerAdmin,
+            },
+        )?;
+        let service_context = ctx.service_context(Some(&user))?;
+        let rows = service::version_history::list_versions(
+            &service_context,
+            service::version_history::QUERY,
+            &id,
+        )
+        .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;
+        Ok(graphql_types::types::VersionNode::from_rows(
+            rows,
+            &service_context.connection,
+        ))
+    }
+
     /// Options for one filter's dropdown, narrowed by what's picked for its parents
     pub async fn notification_filter_options(
         &self,
@@ -99,6 +124,27 @@ pub struct NotificationQueryMutations;
 
 #[Object]
 impl NotificationQueryMutations {
+    /// Puts a query back as it was in a saved version (saved as a new version)
+    async fn restore_query_version(
+        &self,
+        ctx: &Context<'_>,
+        version_id: String,
+    ) -> Result<ModifyNotificationQueryResponse> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::ServerAdmin,
+            },
+        )?;
+        let service_context = ctx.service_context(Some(&user))?;
+        match service::version_history::restore_query_version(&service_context, &version_id) {
+            Ok(query) => Ok(ModifyNotificationQueryResponse::Response(
+                NotificationQueryNode::from_domain(query),
+            )),
+            Err(error) => map_error(error),
+        }
+    }
+
     async fn create_notification_query(
         &self,
         ctx: &Context<'_>,

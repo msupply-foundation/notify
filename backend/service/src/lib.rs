@@ -26,6 +26,7 @@ pub mod test_utils;
 pub mod token;
 pub mod token_bucket;
 pub mod user_account;
+pub mod version_history;
 
 #[derive(PartialEq, Debug)]
 pub struct ListResult<T> {

@@ -34,6 +34,14 @@ pub fn create_notification_query(
             let new_notification_query_row = generate(new_notification_query.clone())?;
             NotificationQueryRowRepository::new(connection)
                 .insert_one(&new_notification_query_row)?;
+            crate::version_history::record_version(
+                connection,
+                crate::version_history::QUERY,
+                &new_notification_query_row.id,
+                crate::version_history::query_snapshot(&new_notification_query_row),
+                &ctx.user_id,
+                "",
+            )?;
 
             get_notification_query(ctx, new_notification_query_row.id)
                 .map_err(ModifyNotificationQueryError::from)

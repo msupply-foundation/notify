@@ -232,6 +232,10 @@ export type FullMutation = {
   reorderNotificationFilters: Scalars['Boolean']['output'];
   /** Resets the password for a user based on the password reset token */
   resetPasswordUsingToken: PasswordResetResponse;
+  /** Puts a query back as it was in a saved version (saved as a new version) */
+  restoreQueryVersion: ModifyNotificationQueryResponse;
+  /** Puts a report back as it was in a saved version (saved as a new version) */
+  restoreReportVersion: ModifyNotificationConfigResponse;
   /**
    * Sends what a scheduled notification would send now to you only.
    * Doesn't change when it next runs.
@@ -357,6 +361,16 @@ export type FullMutationResetPasswordUsingTokenArgs = {
 };
 
 
+export type FullMutationRestoreQueryVersionArgs = {
+  versionId: Scalars['String']['input'];
+};
+
+
+export type FullMutationRestoreReportVersionArgs = {
+  versionId: Scalars['String']['input'];
+};
+
+
 export type FullMutationSendTestScheduledNotificationArgs = {
   draft: ScheduledNotificationDraftInput;
 };
@@ -438,6 +452,8 @@ export type FullQuery = {
    * Works on unsaved changes.
    */
   previewScheduledNotification: ScheduledNotificationPreviewNode;
+  /** Saved versions of a query, newest first */
+  queryVersions: Array<VersionNode>;
   /** Query "recipient_list" entries */
   recipientLists: RecipientListsResponse;
   /** Query "recipient" entries */
@@ -447,6 +463,8 @@ export type FullQuery = {
    * The refresh token is returned as a cookie
    */
   refreshToken: RefreshTokenResponse;
+  /** Saved versions of a report, newest first */
+  reportVersions: Array<VersionNode>;
   runSqlQuery: QueryResultResponse;
   runSqlQueryWithParameters: QueryResultResponse;
   /** Query "sql_recipient_list" entries */
@@ -515,6 +533,11 @@ export type FullQueryPreviewScheduledNotificationArgs = {
 };
 
 
+export type FullQueryQueryVersionsArgs = {
+  id: Scalars['String']['input'];
+};
+
+
 export type FullQueryRecipientListsArgs = {
   filter?: InputMaybe<RecipientListFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -526,6 +549,11 @@ export type FullQueryRecipientsArgs = {
   filter?: InputMaybe<RecipientFilterInput>;
   page?: InputMaybe<PaginationInput>;
   sort?: InputMaybe<Array<RecipientSortInput>>;
+};
+
+
+export type FullQueryReportVersionsArgs = {
+  id: Scalars['String']['input'];
 };
 
 
@@ -1241,3 +1269,16 @@ export type UserAccountSortInput = {
 export type UserAccountsResponse = UserAccountConnector;
 
 export type UserResponse = UserAccountNode;
+
+/** A saved copy of a report or query */
+export type VersionNode = {
+  __typename: 'VersionNode';
+  createdAt: Scalars['DateTime']['output'];
+  /** JSON copy of what can be restored */
+  data: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  /** e.g. "Restored version 3" */
+  note: Scalars['String']['output'];
+  userName?: Maybe<Scalars['String']['output']>;
+  version: Scalars['Int']['output'];
+};

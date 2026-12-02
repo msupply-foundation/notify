@@ -116,3 +116,22 @@ query NotificationFilterOptionsPreview(
 mutation ReorderNotificationFilters($ids: [String!]!) {
   reorderNotificationFilters(ids: $ids)
 }
+
+query queryVersions($id: String!) {
+  queryVersions(id: $id) {
+    id
+    version
+    createdAt
+    note
+    data
+    userName
+  }
+}
+
+mutation restoreQueryVersion($versionId: String!) {
+  restoreQueryVersion(versionId: $versionId) {
+    ... on NotificationQueryNode {
+      ...NotificationQueryRow
+    }
+  }
+}

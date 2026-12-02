@@ -33,11 +33,20 @@ pub fn duplicate_notification_config(
                 return Err(ModifyNotificationConfigError::NotificationConfigDoesNotExist);
             }
 
+            let old_title = old_config.title.clone();
             let mut new_config_row = generate(&duplicate_config, old_config)?;
             // The copy belongs to whoever made it
             new_config_row.owner_user_id = Some(ctx.user_id.clone()).filter(|id| !id.is_empty());
 
             NotificationConfigRowRepository::new(connection).insert_one(&new_config_row)?;
+            crate::version_history::record_version(
+                connection,
+                crate::version_history::REPORT,
+                &new_config_row.id,
+                crate::version_history::report_snapshot(&new_config_row),
+                &ctx.user_id,
+                &format!("Copied from {}", old_title),
+            )?;
 
             get_notification_config(ctx, new_config_row.id)
                 .map_err(ModifyNotificationConfigError::from)

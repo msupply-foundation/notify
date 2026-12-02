@@ -64,6 +64,22 @@ export type SendTestScheduledNotificationMutationVariables = Types.Exact<{
 
 export type SendTestScheduledNotificationMutation = { __typename: 'FullMutation', sendTestScheduledNotification: { __typename: 'TestSendNode', sentTo: string, emailCount: number } };
 
+export type ReportVersionsQueryVariables = Types.Exact<{
+  id: Types.Scalars['String']['input'];
+}>;
+
+
+export type ReportVersionsQuery = { __typename: 'FullQuery', reportVersions: Array<{ __typename: 'VersionNode', id: string, version: number, createdAt: string, note: string, data: string, userName?: string | null }> };
+
+export type VersionRowFragment = { __typename: 'VersionNode', id: string, version: number, createdAt: string, note: string, data: string, userName?: string | null };
+
+export type RestoreReportVersionMutationVariables = Types.Exact<{
+  versionId: Types.Scalars['String']['input'];
+}>;
+
+
+export type RestoreReportVersionMutation = { __typename: 'FullMutation', restoreReportVersion: { __typename: 'NotificationConfigNode', id: string, title: string, kind: Types.ConfigKind, configurationData: string, status: Types.ConfigStatus, parameters: string, parameterQueryId?: string | null, recipientIds: Array<string>, recipientListIds: Array<string>, sqlRecipientListIds: Array<string>, msupplyUserIds: Array<string>, nextDueDatetime?: string | null, lastRunDatetime?: string | null, lastFailure?: { __typename: 'LastFailureNode', failedAt: string, reason: string } | null } };
+
 export const NotificationConfigRowFragmentDoc = gql`
     fragment NotificationConfigRow on NotificationConfigNode {
   id
@@ -83,6 +99,16 @@ export const NotificationConfigRowFragmentDoc = gql`
   msupplyUserIds
   nextDueDatetime
   lastRunDatetime
+}
+    `;
+export const VersionRowFragmentDoc = gql`
+    fragment VersionRow on VersionNode {
+  id
+  version
+  createdAt
+  note
+  data
+  userName
 }
     `;
 export const NotificationConfigsDocument = gql`
@@ -175,6 +201,22 @@ export const SendTestScheduledNotificationDocument = gql`
   }
 }
     `;
+export const ReportVersionsDocument = gql`
+    query reportVersions($id: String!) {
+  reportVersions(id: $id) {
+    ...VersionRow
+  }
+}
+    ${VersionRowFragmentDoc}`;
+export const RestoreReportVersionDocument = gql`
+    mutation restoreReportVersion($versionId: String!) {
+  restoreReportVersion(versionId: $versionId) {
+    ... on NotificationConfigNode {
+      ...NotificationConfigRow
+    }
+  }
+}
+    ${NotificationConfigRowFragmentDoc}`;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -206,6 +248,12 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     SendTestScheduledNotification(variables: SendTestScheduledNotificationMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<SendTestScheduledNotificationMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<SendTestScheduledNotificationMutation>(SendTestScheduledNotificationDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'SendTestScheduledNotification', 'mutation');
+    },
+    reportVersions(variables: ReportVersionsQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<ReportVersionsQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<ReportVersionsQuery>(ReportVersionsDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'reportVersions', 'query');
+    },
+    restoreReportVersion(variables: RestoreReportVersionMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<RestoreReportVersionMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<RestoreReportVersionMutation>(RestoreReportVersionDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'restoreReportVersion', 'mutation');
     }
   };
 }

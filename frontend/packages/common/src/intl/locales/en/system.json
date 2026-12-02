@@ -203,5 +203,18 @@
   "message.retry-scheduled": "Tried {{count}} times so far. Trying again:",
   "label.order": "Order",
   "label.move-up": "Move up",
-  "label.move-down": "Move down"
+  "label.move-down": "Move down",
+  "button.history": "History",
+  "label.version-history": "History",
+  "button.restore-version": "Restore version {{version}}",
+  "button.confirm-restore": "Yes, restore version {{version}}",
+  "label.version-n": "Version {{version}}",
+  "label.current": "current",
+  "label.field": "Field",
+  "label.now": "Now",
+  "message.no-versions": "No saved versions yet. A version is kept each time this is saved.",
+  "message.restore-warning": "This replaces what's set up now with version {{version}}. What's there now stays in the history, so you can undo this.",
+  "message.version-is-current": "This is the current version. Pick an older one to see what's different and restore it.",
+  "message.version-changes": "What's different in version {{version}} compared with now (version {{current}})",
+  "message.version-no-changes": "No differences."
 }

@@ -31,6 +31,40 @@ impl NotificationConfigQueries {
         preview_scheduled_notification_query(ctx, draft)
     }
 
+    /// Saved versions of a report, newest first
+    pub async fn report_versions(&self, ctx: &Context<'_>, id: String) -> Result<Vec<VersionNode>> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::ManageReports,
+            },
+        )?;
+        let service_context = ctx.service_context(Some(&user))?;
+        let row = repository::NotificationConfigRowRepository::new(&service_context.connection)
+            .find_one_by_id(&id)
+            .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;
+        // Report admins only see their own
+        match row {
+            Some(row)
+                if service::notification_config::query::can_manage(
+                    &service_context,
+                    &row.owner_user_id,
+                ) => {}
+            _ => {
+                return Err(
+                    StandardGraphqlError::BadUserInput("No such report".to_string()).extend(),
+                )
+            }
+        }
+        let rows = service::version_history::list_versions(
+            &service_context,
+            service::version_history::REPORT,
+            &id,
+        )
+        .map_err(|e| StandardGraphqlError::InternalError(format!("{:?}", e)).extend())?;
+        Ok(VersionNode::from_rows(rows, &service_context.connection))
+    }
+
     pub async fn notification_configs(
         &self,
         ctx: &Context<'_>,
@@ -72,6 +106,27 @@ pub struct NotificationConfigMutations;
 
 #[Object]
 impl NotificationConfigMutations {
+    /// Puts a report back as it was in a saved version (saved as a new version)
+    async fn restore_report_version(
+        &self,
+        ctx: &Context<'_>,
+        version_id: String,
+    ) -> Result<ModifyNotificationConfigResponse> {
+        let user = validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::ManageReports,
+            },
+        )?;
+        let service_context = ctx.service_context(Some(&user))?;
+        match service::version_history::restore_report_version(&service_context, &version_id) {
+            Ok(config) => Ok(ModifyNotificationConfigResponse::Response(
+                NotificationConfigNode::from_domain(config),
+            )),
+            Err(error) => map_error(error),
+        }
+    }
+
     /// Sends what a scheduled notification would send now to you only.
     /// Doesn't change when it next runs.
     async fn send_test_scheduled_notification(

@@ -1,4 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { BaseButton } from '@notify-frontend/common';
+import { ClockIcon } from '@common/icons';
+import { VersionHistoryModal } from '../../../shared/VersionHistoryModal';
+import {
+  useReportVersions,
+  useRestoreReportVersion,
+} from '../../api/hooks/useReportVersions';
 import {
   useTranslation,
   useNotification,
@@ -55,6 +62,11 @@ export const ScheduledNotificationEditPage = () => {
   const { mutateAsync: update, isLoading: updateIsLoading } =
     useUpdateNotificationConfig();
 
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const versions = useReportVersions(id ?? '', historyOpen);
+  const { mutateAsync: restore, isLoading: isRestoring } =
+    useRestoreReportVersion();
+
   const onSave = async (draft: ScheduledNotification) => {
     const inputs = buildScheduledNotificationInputs(draft);
     await update({ input: inputs.update });
@@ -81,16 +93,38 @@ export const ScheduledNotificationEditPage = () => {
       !draft.msupplyUserIds.length);
 
   return (
-    <BaseNotificationEditPage
-      isLoading={isLoading || updateIsLoading}
-      isInvalid={isInvalid}
-      allowParameterSets={true}
-      showRunButton={true}
-      recipientsInForm={true}
-      onSave={onSave}
-      draft={draft}
-      setDraft={setDraft}
-      CustomForm={ScheduledNotificationEditForm}
-    />
+    <>
+      {historyOpen && (
+        <VersionHistoryModal
+          onClose={() => setHistoryOpen(false)}
+          versions={versions.data}
+          isLoading={versions.isLoading}
+          isRestoring={isRestoring}
+          onRestore={async versionId => {
+            await restore({ versionId });
+          }}
+        />
+      )}
+      <BaseNotificationEditPage
+        extraAppBarButtons={
+          <BaseButton
+            variant="outlined"
+            startIcon={<ClockIcon />}
+            onClick={() => setHistoryOpen(true)}
+          >
+            {t('button.history')}
+          </BaseButton>
+        }
+        isLoading={isLoading || updateIsLoading}
+        isInvalid={isInvalid}
+        allowParameterSets={true}
+        showRunButton={true}
+        recipientsInForm={true}
+        onSave={onSave}
+        draft={draft}
+        setDraft={setDraft}
+        CustomForm={ScheduledNotificationEditForm}
+      />
+    </>
   );
 };

@@ -6,6 +6,8 @@ pub mod user_account;
 pub use self::user_account::*;
 pub mod log;
 pub use self::log::*;
+pub mod version;
+pub use self::version::*;
 
 use async_graphql::*;
 pub struct DeleteResponse(pub String);

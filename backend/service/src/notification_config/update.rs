@@ -3,7 +3,7 @@ use super::{
     validate::check_notification_config_exists,
     ModifyNotificationConfigError,
 };
-use crate::{audit_log::audit_log_entry, service_provider::ServiceContext};
+use crate::{audit_log::audit_log_entry, service_provider::ServiceContext, version_history};
 use chrono::Utc;
 use repository::{
     LogType, NotificationConfigRow, NotificationConfigRowRepository, NotificationConfigStatus,
@@ -36,10 +36,27 @@ pub fn update_notification_config(
             if !super::query::can_manage(ctx, &notification_config_row.owner_user_id) {
                 return Err(ModifyNotificationConfigError::NotificationConfigDoesNotExist);
             }
+            // Keep what was there before history existed (not a blank new report)
+            if notification_config_row.configuration_data != "{}" {
+                version_history::record_original(
+                    connection,
+                    version_history::REPORT,
+                    &notification_config_row.id,
+                    version_history::report_snapshot(&notification_config_row),
+                )?;
+            }
             let updated_notification_config_row =
                 generate(updated_notification_config.clone(), notification_config_row)?;
             NotificationConfigRowRepository::new(connection)
                 .update_one(&updated_notification_config_row)?;
+            version_history::record_version(
+                connection,
+                version_history::REPORT,
+                &updated_notification_config_row.id,
+                version_history::report_snapshot(&updated_notification_config_row),
+                &ctx.user_id,
+                "",
+            )?;
 
             get_notification_config(ctx, updated_notification_config_row.id)
                 .map_err(ModifyNotificationConfigError::from)

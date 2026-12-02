@@ -7,7 +7,7 @@ use super::{
     },
     ModifyNotificationQueryError,
 };
-use crate::{audit_log::audit_log_entry, service_provider::ServiceContext};
+use crate::{audit_log::audit_log_entry, service_provider::ServiceContext, version_history};
 use chrono::Utc;
 use repository::{
     LogType, NotificationQuery, NotificationQueryRow, NotificationQueryRowRepository,
@@ -32,10 +32,24 @@ pub fn update_notification_query(
         .connection
         .transaction_sync(|connection| {
             let notification_query_row = validate(connection, &updated_notification_query)?;
+            version_history::record_original(
+                connection,
+                version_history::QUERY,
+                &notification_query_row.id,
+                version_history::query_snapshot(&notification_query_row),
+            )?;
             let updated_notification_query_row =
                 generate(updated_notification_query.clone(), notification_query_row)?;
             NotificationQueryRowRepository::new(connection)
                 .update_one(&updated_notification_query_row)?;
+            version_history::record_version(
+                connection,
+                version_history::QUERY,
+                &updated_notification_query_row.id,
+                version_history::query_snapshot(&updated_notification_query_row),
+                &ctx.user_id,
+                "",
+            )?;
 
             get_notification_query(ctx, updated_notification_query_row.id)
                 .map_err(ModifyNotificationQueryError::from)

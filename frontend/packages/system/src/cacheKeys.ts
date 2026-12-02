@@ -6,3 +6,4 @@ export const RECIPIENT_LISTS = 'recipient-lists';
 export const SQL_RECIPIENT_LISTS = 'sql-recipient-lists';
 export const NOTIFICATION_FILTERS = 'notification-filters';
 export const MSUPPLY_USERS = 'msupply-users';
+export const VERSIONS = 'versions';
