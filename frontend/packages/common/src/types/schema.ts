@@ -473,7 +473,6 @@ export type FullQueryNotificationFilterOptionsArgs = {
 
 export type FullQueryNotificationFilterOptionsPreviewArgs = {
   optionsQuery: Scalars['String']['input'];
-  parentFilterId?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -792,8 +791,6 @@ export type NotificationFilterNode = {
   name: Scalars['String']['output'];
   /** List filters: SQL returning value, label */
   optionsQuery: Scalars['String']['output'];
-  /** Filter whose picks narrow this one's options */
-  parentFilterId?: Maybe<Scalars['String']['output']>;
 };
 
 export type NotificationQueriesResponse = NotificationQueryConnector;
@@ -1092,7 +1089,6 @@ export type UpsertNotificationFilterInput = {
   multiSelect?: Scalars['Boolean']['input'];
   name: Scalars['String']['input'];
   optionsQuery?: Scalars['String']['input'];
-  parentFilterId?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type UserAccountConnector = {

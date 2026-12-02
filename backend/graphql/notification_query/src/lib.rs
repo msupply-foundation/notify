@@ -88,9 +88,8 @@ impl NotificationQueryQueries {
         &self,
         ctx: &Context<'_>,
         options_query: String,
-        parent_filter_id: Option<String>,
     ) -> Result<Vec<FilterOptionNode>> {
-        notification_filter_options_preview(ctx, options_query, parent_filter_id)
+        notification_filter_options_preview(ctx, options_query)
     }
 }
 

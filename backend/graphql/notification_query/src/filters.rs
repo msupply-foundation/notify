@@ -53,8 +53,6 @@ pub struct NotificationFilterNode {
     /// List filters: SQL returning value, label
     pub options_query: String,
     pub multi_select: bool,
-    /// Filter whose picks narrow this one's options
-    pub parent_filter_id: Option<String>,
     /// Reports offer "All" for this filter
     pub include_all: bool,
 }
@@ -68,7 +66,6 @@ impl From<NotificationFilterRow> for NotificationFilterNode {
             filter_type: row.filter_type.into(),
             options_query: row.options_query,
             multi_select: row.multi_select,
-            parent_filter_id: row.parent_filter_id,
             include_all: row.include_all,
         }
     }
@@ -99,7 +96,6 @@ pub struct UpsertNotificationFilterInput {
     pub options_query: String,
     #[graphql(default = true)]
     pub multi_select: bool,
-    pub parent_filter_id: Option<String>,
     #[graphql(default = true)]
     pub include_all: bool,
 }
@@ -183,13 +179,11 @@ pub fn notification_filter_options(
 pub fn notification_filter_options_preview(
     ctx: &Context<'_>,
     options_query: String,
-    parent_filter_id: Option<String>,
 ) -> Result<Vec<FilterOptionNode>> {
     let service_context = admin_context(ctx)?;
     let options = service::notification_filter::preview_filter_options(
         &service_context,
         &options_query,
-        parent_filter_id,
         chrono::Utc::now(),
     )
     .map_err(filter_error)?;
@@ -210,7 +204,6 @@ pub fn upsert_notification_filter(
             filter_type: input.filter_type.into(),
             options_query: input.options_query,
             multi_select: input.multi_select,
-            parent_filter_id: input.parent_filter_id,
             include_all: input.include_all,
         },
     )

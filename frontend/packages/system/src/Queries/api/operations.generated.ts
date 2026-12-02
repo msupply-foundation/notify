@@ -43,12 +43,12 @@ export type TestNotificationQueryQueryVariables = Types.Exact<{
 
 export type TestNotificationQueryQuery = { __typename: 'FullQuery', runSqlQueryWithParameters: { __typename: 'NodeError' } | { __typename: 'QueryResultNode', queryError?: string | null, query: string, results: string } };
 
-export type NotificationFilterRowFragment = { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean };
+export type NotificationFilterRowFragment = { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, includeAll: boolean };
 
 export type NotificationFiltersQueryVariables = Types.Exact<{ [key: string]: never; }>;
 
 
-export type NotificationFiltersQuery = { __typename: 'FullQuery', notificationFilters: Array<{ __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean }> };
+export type NotificationFiltersQuery = { __typename: 'FullQuery', notificationFilters: Array<{ __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, includeAll: boolean }> };
 
 export type NotificationFilterOptionsQueryVariables = Types.Exact<{
   filterId: Types.Scalars['String']['input'];
@@ -63,7 +63,7 @@ export type UpsertNotificationFilterMutationVariables = Types.Exact<{
 }>;
 
 
-export type UpsertNotificationFilterMutation = { __typename: 'FullMutation', upsertNotificationFilter: { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean } };
+export type UpsertNotificationFilterMutation = { __typename: 'FullMutation', upsertNotificationFilter: { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, includeAll: boolean } };
 
 export type DeleteNotificationFilterMutationVariables = Types.Exact<{
   id: Types.Scalars['String']['input'];
@@ -82,7 +82,6 @@ export type NotificationFilterTestValuesQuery = { __typename: 'FullQuery', notif
 
 export type NotificationFilterOptionsPreviewQueryVariables = Types.Exact<{
   optionsQuery: Types.Scalars['String']['input'];
-  parentFilterId?: Types.InputMaybe<Types.Scalars['String']['input']>;
 }>;
 
 
@@ -113,7 +112,6 @@ export const NotificationFilterRowFragmentDoc = gql`
   filterType
   optionsQuery
   multiSelect
-  parentFilterId
   includeAll
 }
     `;
@@ -200,11 +198,8 @@ export const NotificationFilterTestValuesDocument = gql`
 }
     `;
 export const NotificationFilterOptionsPreviewDocument = gql`
-    query NotificationFilterOptionsPreview($optionsQuery: String!, $parentFilterId: String) {
-  notificationFilterOptionsPreview(
-    optionsQuery: $optionsQuery
-    parentFilterId: $parentFilterId
-  ) {
+    query NotificationFilterOptionsPreview($optionsQuery: String!) {
+  notificationFilterOptionsPreview(optionsQuery: $optionsQuery) {
     value
     label
   }

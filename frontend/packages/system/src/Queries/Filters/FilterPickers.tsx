@@ -65,6 +65,16 @@ export const usesKey = (sql: string, key: string): boolean =>
     });
 
 /** Filters the chosen queries use, plus the filters that narrow them, parents first */
+/** Filters whose key a list filter's options query uses, as the server works it out */
+export const parentsOf = (
+  f: NotificationFilterRowFragment,
+  among: NotificationFilterRowFragment[]
+) =>
+  f.filterType === FilterTypeNode.List
+    ? among.filter(o => o.id !== f.id && usesKey(f.optionsQuery, o.key))
+    : [];
+
+/** Filters some SQL uses, plus the ones their options queries use; those first */
 export const applicableFilters = (
   filters: NotificationFilterRowFragment[],
   queriesSql: string[],
@@ -79,25 +89,23 @@ export const applicableFilters = (
   let added = true;
   while (added) {
     added = false;
-    for (const f of filters) {
-      if (
-        wanted.has(f.id) &&
-        f.parentFilterId &&
-        !wanted.has(f.parentFilterId)
-      ) {
-        wanted.add(f.parentFilterId);
-        added = true;
+    for (const f of filters.filter(f => wanted.has(f.id))) {
+      for (const p of parentsOf(f, filters)) {
+        if (!wanted.has(p.id)) {
+          wanted.add(p.id);
+          added = true;
+        }
       }
     }
   }
+  const pending = filters.filter(f => wanted.has(f.id));
   const ordered: NotificationFilterRowFragment[] = [];
   const placed = new Set<string>();
-  const pending = filters.filter(f => wanted.has(f.id));
   while (ordered.length < pending.length) {
     const before = ordered.length;
     for (const f of pending) {
       if (placed.has(f.id)) continue;
-      if (!f.parentFilterId || placed.has(f.parentFilterId)) {
+      if (parentsOf(f, pending).every(p => placed.has(p.id))) {
         ordered.push(f);
         placed.add(f.id);
       }
@@ -143,12 +151,12 @@ export const FilterPickers = ({
   // What's picked for a filter's parents, for narrowing its options
   const ancestorSelections = (f: NotificationFilterRowFragment) => {
     const out: FilterSelectionInput[] = [];
-    let parentId = f.parentFilterId;
-    while (parentId) {
-      const parent = used.find(p => p.id === parentId);
-      if (!parent) break;
+    const pending = parentsOf(f, used);
+    while (pending.length) {
+      const parent = pending.pop() as NotificationFilterRowFragment;
+      if (out.some(s => s.filterId === parent.id)) continue;
       out.push({ filterId: parent.id, ...selectionOf(parent) });
-      parentId = parent.parentFilterId;
+      pending.push(...parentsOf(parent, used));
     }
     return out;
   };
@@ -159,10 +167,6 @@ export const FilterPickers = ({
         <Box key={f.id}>
           <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
             {f.name}
-            {f.parentFilterId &&
-              ` · ${t('label.narrowed-by')} ${
-                used.find(p => p.id === f.parentFilterId)?.name ?? ''
-              }`}
           </Typography>
           {f.filterType === FilterTypeNode.List && (
             <ListFilterPicker
