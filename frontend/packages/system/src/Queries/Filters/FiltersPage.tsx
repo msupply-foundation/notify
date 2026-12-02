@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Chip from '@mui/material/Chip';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import MuiIconButton from '@mui/material/IconButton';
 import Alert from '@mui/material/Alert';
 import Table from '@mui/material/Table';
@@ -20,7 +22,6 @@ import {
   LoadingButton,
   PlusCircleIcon,
   RunIcon,
-  Select,
   Typography,
   useDialog,
   useNotification,
@@ -50,6 +51,32 @@ const emptyFilter = (): FilterDraft => ({
 });
 
 const PREVIEW_LIMIT = 50;
+
+const typeHelp = {
+  [FilterTypeNode.List]: 'message.filter-type-list-help',
+  [FilterTypeNode.Lookback]: 'message.filter-type-lookback-help',
+  [FilterTypeNode.Text]: 'message.filter-type-text-help',
+} as const;
+
+/** A titled box in the filter editor */
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) => (
+  <Box
+    padding={2}
+    display="flex"
+    flexDirection="column"
+    gap={1.5}
+    sx={{ border: 1, borderColor: 'divider', borderRadius: '12px' }}
+  >
+    <Typography sx={{ fontWeight: 700, fontSize: '15px' }}>{title}</Typography>
+    {children}
+  </Box>
+);
 
 const typeLabel = {
   [FilterTypeNode.List]: 'label.filter-type-list',
@@ -250,142 +277,188 @@ const FilterEditModal = ({
       }
     >
       <Box display="flex" flexDirection="column" gap={2}>
-        <BasicTextInput
-          label={t('label.name')}
-          value={draft.name}
-          onChange={e => update({ name: e.target.value })}
-          helperText={t('message.filter-name-help')}
-          InputLabelProps={{ shrink: true }}
-        />
-        <BasicTextInput
-          label={t('label.filter-key')}
-          value={draft.key}
-          onChange={e =>
-            update({ key: e.target.value.toLowerCase().replace(/\s+/g, '_') })
-          }
-          helperText={t('message.filter-key-help', {
-            example:
-              draft.filterType === FilterTypeNode.Lookback
-                ? `{{ ${draft.key || 'period'}_from }} / {{ ${
-                    draft.key || 'period'
-                  }_to }}`
-                : `{{ ${draft.key || 'store_ids'} }}`,
-          })}
-          InputLabelProps={{ shrink: true }}
-        />
-        <Box>
-          <Typography sx={{ fontSize: '12px' }}>
-            {t('label.filter-type')}
-          </Typography>
-          <Select
-            value={draft.filterType}
-            onChange={e =>
-              update({ filterType: e.target.value as FilterTypeNode })
-            }
-            options={Object.values(FilterTypeNode).map(v => ({
-              value: v,
-              label: t(typeLabel[v]),
-            }))}
-          />
-        </Box>
+        <Section title={t('label.general')}>
+          <Box display="flex" gap={2} flexWrap="wrap">
+            <Box flex={1} minWidth={220}>
+              <BasicTextInput
+                fullWidth
+                label={t('label.name')}
+                value={draft.name}
+                onChange={e => update({ name: e.target.value })}
+                helperText={t('message.filter-name-help')}
+                InputLabelProps={{ shrink: true }}
+              />
+            </Box>
+            <Box flex={1} minWidth={220}>
+              <BasicTextInput
+                fullWidth
+                label={t('label.filter-key')}
+                value={draft.key}
+                onChange={e =>
+                  update({
+                    key: e.target.value.toLowerCase().replace(/\s+/g, '_'),
+                  })
+                }
+                helperText={t('message.filter-key-help', {
+                  example:
+                    draft.filterType === FilterTypeNode.Lookback
+                      ? `{{ ${draft.key || 'period'}_from }} / {{ ${
+                          draft.key || 'period'
+                        }_to }}`
+                      : `{{ ${draft.key || 'store_ids'} }}`,
+                })}
+                InputLabelProps={{ shrink: true }}
+              />
+            </Box>
+          </Box>
+          <Box>
+            <Typography sx={{ fontSize: '12px', marginBottom: 0.5 }}>
+              {t('label.filter-type')}
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={draft.filterType}
+              onChange={(_, v) => v && update({ filterType: v })}
+            >
+              {Object.values(FilterTypeNode).map(v => (
+                <ToggleButton key={v} value={v} sx={{ paddingX: 2 }}>
+                  {t(typeLabel[v])}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <Typography sx={{ fontSize: '12px', paddingTop: 0.5 }}>
+              {t(typeHelp[draft.filterType])}
+            </Typography>
+          </Box>
+        </Section>
+
         {isList && (
-          <>
+          <Section title={t('label.options')}>
             <BufferedTextArea
-              label={t('label.options-query')}
               value={draft.optionsQuery}
               onChange={e => update({ optionsQuery: e.target.value })}
-              helperText={t('message.options-query-help')}
-              InputLabelProps={{ shrink: true }}
-              minRows={3}
-              maxRows={10}
+              placeholder="SELECT id, name FROM store ORDER BY name"
+              InputProps={{
+                sx: {
+                  backgroundColor: 'background.menu',
+                  fontFamily: 'monospace',
+                  fontSize: '13px',
+                },
+              }}
+              minRows={4}
+              maxRows={12}
             />
-            <Box display="flex" alignItems="center" gap={1}>
-              <Checkbox
-                id="multiSelect"
-                checked={draft.multiSelect}
-                onClick={() => update({ multiSelect: !draft.multiSelect })}
-              />
-              <label htmlFor="multiSelect">{t('label.multi-select')}</label>
-            </Box>
-            <Box display="flex" alignItems="center" gap={1}>
-              <Checkbox
-                id="includeAll"
-                checked={draft.includeAll}
-                onClick={() => update({ includeAll: !draft.includeAll })}
-              />
-              <label htmlFor="includeAll">{t('label.include-all')}</label>
-            </Box>
-            {usedFilters.length > 0 && (
-              <Typography sx={{ fontSize: '12px' }}>
-                {t('message.uses-filters', {
-                  names: usedFilters.map(f => f.name).join(', '),
-                })}
-              </Typography>
-            )}
-            <Box display="flex" flexDirection="column" gap={1}>
+            <Typography sx={{ fontSize: '12px' }}>
+              {t('message.options-columns-help')}
+            </Typography>
+            <Typography sx={{ fontSize: '12px' }}>
+              {usedFilters.length > 0
+                ? t('message.uses-filters', {
+                    names: usedFilters.map(f => f.name).join(', '),
+                  })
+                : t('message.options-follow-help')}
+            </Typography>
+            <Box
+              padding={1.5}
+              sx={{ backgroundColor: 'background.menu', borderRadius: '8px' }}
+            >
               <Box display="flex" alignItems="center" gap={1}>
-                <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
+                <Typography sx={{ fontSize: '13px', fontWeight: 700 }}>
                   {t('label.preview-of-values')}
                   {options.data && !options.isError
                     ? ` (${options.data.length})`
                     : ''}
                 </Typography>
-                <LoadingButton
-                  isLoading={options.isFetching}
-                  disabled={!draft.optionsQuery.trim()}
-                  startIcon={<RunIcon />}
-                  variant="outlined"
+                <MuiIconButton
+                  size="small"
+                  title={t('button.run-query')}
+                  disabled={!draft.optionsQuery.trim() || options.isFetching}
                   onClick={() =>
                     previewQuery === draft.optionsQuery
                       ? options.refetch()
                       : setPreviewQuery(draft.optionsQuery)
                   }
                 >
-                  {t('button.run-query')}
-                </LoadingButton>
+                  <RunIcon fontSize="small" />
+                </MuiIconButton>
               </Box>
-              {options.isError ? (
-                <Alert severity="error">
-                  {(options.error as Error)?.message}
-                </Alert>
-              ) : options.data && options.data.length === 0 ? (
-                <Typography sx={{ fontSize: '12px', fontStyle: 'italic' }}>
-                  {t('message.no-options')}
-                </Typography>
-              ) : (
-                <Box display="flex" flexWrap="wrap" gap={0.5}>
-                  {draft.includeAll && options.data && (
-                    <Chip size="small" color="primary" label={t('label.all')} />
-                  )}
-                  {(options.data ?? []).slice(0, PREVIEW_LIMIT).map(o => (
-                    <Chip
-                      key={o.value}
-                      size="small"
-                      label={o.label}
-                      title={o.label === o.value ? undefined : o.value}
-                    />
-                  ))}
-                  {(options.data?.length ?? 0) > PREVIEW_LIMIT && (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      label={t('label.and-more', {
-                        count: (options.data?.length ?? 0) - PREVIEW_LIMIT,
-                      })}
-                    />
-                  )}
-                </Box>
-              )}
+              <Box paddingTop={1}>
+                {!draft.optionsQuery.trim() ? (
+                  <Typography sx={{ fontSize: '12px', fontStyle: 'italic' }}>
+                    {t('message.preview-type-query')}
+                  </Typography>
+                ) : options.isError ? (
+                  <Alert severity="error">
+                    {(options.error as Error)?.message}
+                  </Alert>
+                ) : options.data && options.data.length === 0 ? (
+                  <Typography sx={{ fontSize: '12px', fontStyle: 'italic' }}>
+                    {t('message.no-options')}
+                  </Typography>
+                ) : (
+                  <Box display="flex" flexWrap="wrap" gap={0.5}>
+                    {(options.data ?? []).slice(0, PREVIEW_LIMIT).map(o => (
+                      <Chip
+                        key={o.value}
+                        size="small"
+                        label={o.label}
+                        title={o.label === o.value ? undefined : o.value}
+                        sx={{ backgroundColor: 'background.paper' }}
+                      />
+                    ))}
+                    {(options.data?.length ?? 0) > PREVIEW_LIMIT && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={t('label.and-more', {
+                          count: (options.data?.length ?? 0) - PREVIEW_LIMIT,
+                        })}
+                      />
+                    )}
+                  </Box>
+                )}
+              </Box>
             </Box>
-          </>
+          </Section>
         )}
+
+        {isList && (
+          <Section title={t('label.selection')}>
+            <Box display="flex" alignItems="flex-start" gap={1}>
+              <Checkbox
+                id="multiSelect"
+                checked={draft.multiSelect}
+                onClick={() => update({ multiSelect: !draft.multiSelect })}
+              />
+              <label htmlFor="multiSelect">
+                <Typography>{t('label.multi-select')}</Typography>
+              </label>
+            </Box>
+            <Box display="flex" alignItems="flex-start" gap={1}>
+              <Checkbox
+                id="includeAll"
+                checked={draft.includeAll}
+                onClick={() => update({ includeAll: !draft.includeAll })}
+              />
+              <label htmlFor="includeAll">
+                <Typography>{t('label.include-all')}</Typography>
+                <Typography sx={{ fontSize: '12px' }}>
+                  {t('message.include-all-help')}
+                </Typography>
+              </label>
+            </Box>
+          </Section>
+        )}
+
         {!isNew && (
-          <Box>
+          <Box display="flex" justifyContent="flex-start">
             <LoadingButton
               isLoading={deleting}
               onClick={del}
               startIcon={<DeleteIcon />}
               color="error"
+              variant="outlined"
             >
               {t('button.delete-filter')}
             </LoadingButton>
