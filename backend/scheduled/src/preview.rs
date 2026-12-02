@@ -48,20 +48,54 @@ pub struct Preview {
     pub error: Option<String>,
 }
 
+/// Fills in a subject or body; `part` names it in errors
 fn render(
+    part: &str,
     template: &str,
     data: &Value,
     recipient: Option<&NotificationTarget>,
 ) -> Result<String, String> {
+    // No recipients yet: a stand-in, so {{ recipient.name }} still previews
+    let stand_in = NotificationTarget {
+        name: "(recipient name)".to_string(),
+        to_address: "(recipient address)".to_string(),
+        notification_type: repository::NotificationType::Email,
+    };
     let mut data = data.clone();
-    if let (Some(r), Some(obj)) = (recipient, data.as_object_mut()) {
+    if let Some(obj) = data.as_object_mut() {
         obj.insert(
             "recipient".to_string(),
-            serde_json::to_value(r).unwrap_or_default(),
+            serde_json::to_value(recipient.unwrap_or(&stand_in)).unwrap_or_default(),
         );
     }
     let context = Context::from_value(data).map_err(|e| e.to_string())?;
-    Tera::one_off(template, &context, false).map_err(|e| format!("Template error: {:?}", e))
+    Tera::one_off(template, &context, false).map_err(|e| template_error(part, &e))
+}
+
+/// A template error people can act on, e.g. a misspelt or missing name
+fn template_error(part: &str, error: &tera::Error) -> String {
+    // The innermost cause says what's wrong; the outer ones only say rendering failed
+    let mut cause: &dyn std::error::Error = error;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    let detail = cause.to_string();
+    if let Some(name) = detail
+        .strip_prefix("Variable `")
+        .and_then(|rest| rest.split('`').next())
+    {
+        return format!(
+            "The {} uses {{{{ {} }}}}, which this report doesn't have. Check the spelling, or pick the query it comes from on the Data tab.",
+            part, name
+        );
+    }
+    format!(
+        "The {} can't be filled in: {}",
+        part,
+        detail
+            .replace(" while rendering '__tera_one_off'", "")
+            .replace("'__tera_one_off'", "the template")
+    )
 }
 
 /// Parameter sets with the report's filters applied, as a real send would
@@ -115,8 +149,18 @@ pub fn preview_scheduled_notification(
         )? {
             ExcelBuildResult::Built(build) => {
                 let first = build.recipients.first();
-                let subject = render(&config.subject_template, &build.template_data, first);
-                let body = render(&config.body_template, &build.template_data, first);
+                let subject = render(
+                    "subject",
+                    &config.subject_template,
+                    &build.template_data,
+                    first,
+                );
+                let body = render(
+                    "email body",
+                    &config.body_template,
+                    &build.template_data,
+                    first,
+                );
                 match (subject, body) {
                     (Ok(subject), Ok(body)) => preview.messages.push(PreviewMessage {
                         subject,
@@ -170,8 +214,8 @@ pub fn preview_scheduled_notification(
         let data = serde_json::to_value(&params).unwrap_or_default();
         let first = recipients.first();
         match (
-            render(&config.subject_template, &data, first),
-            render(&config.body_template, &data, first),
+            render("subject", &config.subject_template, &data, first),
+            render("email body", &config.body_template, &data, first),
         ) {
             (Ok(subject), Ok(body)) => preview.messages.push(PreviewMessage {
                 subject,
@@ -215,8 +259,13 @@ pub fn send_test_scheduled_notification(
         {
             ExcelBuildResult::Built(build) => {
                 // Fail now rather than queue an email that can't be rendered
-                render(&subject, &build.template_data, Some(&to))?;
-                render(&config.body_template, &build.template_data, Some(&to))?;
+                render("subject", &subject, &build.template_data, Some(&to))?;
+                render(
+                    "email body",
+                    &config.body_template,
+                    &build.template_data,
+                    Some(&to),
+                )?;
                 send_excel_report(
                     ctx,
                     &notification_config.id,
@@ -251,8 +300,8 @@ pub fn send_test_scheduled_notification(
         };
         params.extend(results);
         let data = serde_json::to_value(&params).unwrap_or_default();
-        render(&subject, &data, Some(&to))?;
-        render(&config.body_template, &data, Some(&to))?;
+        render("subject", &subject, &data, Some(&to))?;
+        render("email body", &config.body_template, &data, Some(&to))?;
         create_notification_events(
             ctx,
             Some(notification_config.id.clone()),
@@ -410,7 +459,7 @@ mod tests {
         bad.configuration_data = serde_json::to_string(&config).unwrap();
         assert!(send_test_scheduled_notification(&ctx, &bad, tester(), now)
             .unwrap_err()
-            .contains("Template error"));
+            .contains("{{ query2 }}"));
 
         // A failing query: error back, nothing sent
         let failing = notification(
@@ -420,5 +469,19 @@ mod tests {
         assert!(send_test_scheduled_notification(&ctx, &failing, tester(), now).is_err());
         assert_eq!(repo.un_sent().unwrap().len(), 1);
         assert_eq!(repo.errors().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_render_without_recipients_and_readable_errors() {
+        let data = serde_json::json!({ "stock": [] });
+        assert_eq!(
+            render("email body", "Hi {{ recipient.name }}", &data, None).unwrap(),
+            "Hi (recipient name)"
+        );
+        let missing = render("subject", "{{ stok | length }}", &data, None).unwrap_err();
+        assert!(missing.starts_with("The subject uses {{ stok }}"));
+        let broken = render("email body", "{{ stock ", &data, None).unwrap_err();
+        assert!(broken.starts_with("The email body can't be filled in"));
+        assert!(!broken.contains("__tera_one_off"));
     }
 }
