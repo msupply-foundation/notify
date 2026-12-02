@@ -34,6 +34,7 @@ import {
   ExcelTabsSelect,
   ReportFilterBar,
   useReportFilters,
+  WhoSeesWhatSelect,
 } from './ReportFilters';
 import { excelFileName } from './excelFileName';
 import {
@@ -362,11 +363,13 @@ export const ScheduledNotificationEditForm = ({
                         />
                       </Box>
                     )}
-                    <ExcelTabsSelect
-                      draft={draft}
-                      onUpdate={onUpdate}
-                      used={usedFilters}
-                    />
+                    {!draft.perRecipientFilterId && (
+                      <ExcelTabsSelect
+                        draft={draft}
+                        onUpdate={onUpdate}
+                        used={usedFilters}
+                      />
+                    )}
                     {parameterNames.length > 0 && (
                       <Box>
                         <Typography sx={{ fontSize: '10px' }}>
@@ -458,8 +461,13 @@ export const ScheduledNotificationEditForm = ({
           )}
 
           {tab === 'recipients' && (
-            <Box>
+            <Box display="flex" flexDirection="column" gap={3}>
               <RecipientsPicker draft={draft} onUpdate={onUpdate} />
+              <WhoSeesWhatSelect
+                draft={draft}
+                onUpdate={onUpdate}
+                used={usedFilters}
+              />
             </Box>
           )}
 

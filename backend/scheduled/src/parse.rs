@@ -84,6 +84,9 @@ pub struct ScheduledNotificationPluginConfig {
     /// IANA time zone the schedule was set in, e.g. Pacific/Tongatapu (UTC if unset)
     #[serde(default)]
     pub schedule_time_zone: Option<String>,
+    /// Each person sees only their own values of this filter, from their recipient list
+    #[serde(default)]
+    pub per_recipient_filter_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

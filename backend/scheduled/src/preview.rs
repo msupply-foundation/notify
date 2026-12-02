@@ -144,6 +144,7 @@ pub fn preview_scheduled_notification(
             &config,
             sets,
             &report_filters,
+            None,
             now,
             false,
         )? {
@@ -252,6 +253,7 @@ pub fn send_test_scheduled_notification(
             &config,
             sets,
             &report_filters,
+            None,
             now,
             false,
         )

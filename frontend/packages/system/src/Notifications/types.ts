@@ -89,6 +89,8 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   splitByFilterId: string | null;
   /** IANA time zone the schedule was set in, e.g. Pacific/Tongatapu */
   scheduleTimeZone: string | null;
+  /** Each person sees only their own values of this filter */
+  perRecipientFilterId: string | null;
 }
 
 export type ScheduledOutput = 'message' | 'excel';

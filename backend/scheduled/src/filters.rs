@@ -25,6 +25,8 @@ pub struct ReportFilters {
     /// Filter name and readable value, e.g. ("Store", "All (5)")
     pub summaries: Vec<(String, String)>,
     pub split: Option<SplitBy>,
+    /// Each person sees only their own values of this filter
+    pub per_recipient: Option<SplitBy>,
 }
 
 /// One parameter set per picked value of this filter
@@ -41,7 +43,12 @@ fn applicable_filters(
     all: &[NotificationFilterRow],
     queries_sql: &[String],
 ) -> Vec<NotificationFilterRow> {
-    let extra: Vec<String> = config.split_by_filter_id.iter().cloned().collect();
+    let extra: Vec<String> = config
+        .split_by_filter_id
+        .iter()
+        .chain(config.per_recipient_filter_id.iter())
+        .cloned()
+        .collect();
     filters_used_by(all, queries_sql, &extra)
 }
 
@@ -90,19 +97,27 @@ pub fn resolve_report_filters(
             FilterError::InvalidParent(s) | FilterError::InvalidLookback(s) => s,
         })?;
 
-    let split = config.split_by_filter_id.as_ref().and_then(|id| {
+    let by = |id: &Option<String>| {
+        let id = id.as_ref()?;
         let filter = filters.iter().find(|f| &f.id == id)?;
         Some(SplitBy {
             filter_name: filter.name.clone(),
             key: filter.key.clone(),
             options: resolved.selected.get(id).cloned().unwrap_or_default(),
         })
-    });
+    };
+    let per_recipient = by(&config.per_recipient_filter_id);
+    // Per person replaces one run per value
+    let split = match per_recipient {
+        Some(_) => None,
+        None => by(&config.split_by_filter_id),
+    };
 
     Ok(ReportFilters {
         params: resolved.params,
         summaries: resolved.summaries,
         split,
+        per_recipient,
     })
 }
 
@@ -224,6 +239,7 @@ mod tests {
                     },
                 ],
             }),
+            per_recipient: None,
         };
         let sets = apply_to_parameter_sets(vec![HashMap::new()], &filters);
         assert_eq!(sets.len(), 2);

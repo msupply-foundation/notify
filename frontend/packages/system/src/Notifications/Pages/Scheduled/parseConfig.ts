@@ -74,6 +74,7 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   filterSelections: {},
   splitByFilterId: null,
   scheduleTimeZone: null,
+  perRecipientFilterId: null,
   status: ConfigStatus.Disabled,
 };
 

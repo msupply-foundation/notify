@@ -65,6 +65,8 @@ pub fn build_excel_report(
     config: &ScheduledNotificationPluginConfig,
     all_params: Vec<HashMap<String, Value>>,
     report_filters: &ReportFilters,
+    // Given when each group of people gets its own file
+    given_recipients: Option<Vec<NotificationTarget>>,
     now: NaiveDateTime,
     require_recipients: bool,
 ) -> Result<ExcelBuildResult, NotificationError> {
@@ -88,10 +90,15 @@ pub fn build_excel_report(
     for params in &all_params {
         let sql_params = serde_json::to_value(params)
             .map_err(|e| internal(format!("Failed to parse sql params data: {:?}", e)))?;
-        let targets = get_notification_targets(ctx, notification_config, sql_params.clone())
-            .map_err(|e| internal(format!("Failed to get notification targets: {:?}", e)))?;
-        recipients.extend(targets);
+        if given_recipients.is_none() {
+            let targets = get_notification_targets(ctx, notification_config, sql_params.clone())
+                .map_err(|e| internal(format!("Failed to get notification targets: {:?}", e)))?;
+            recipients.extend(targets);
+        }
         sql_param_sets.push(sql_params);
+    }
+    if let Some(given) = given_recipients {
+        recipients = given;
     }
     if require_recipients && recipients.is_empty() {
         return Ok(ExcelBuildResult::Skipped("No recipients".to_string()));
@@ -217,6 +224,8 @@ pub fn process_excel_report(
     config: &ScheduledNotificationPluginConfig,
     all_params: Vec<HashMap<String, Value>>,
     report_filters: &ReportFilters,
+    // Given when each group of people gets its own file
+    given_recipients: Option<Vec<NotificationTarget>>,
     now: NaiveDateTime,
 ) -> Result<ExcelRunResult, NotificationError> {
     match build_excel_report(
@@ -225,6 +234,7 @@ pub fn process_excel_report(
         config,
         all_params,
         report_filters,
+        given_recipients,
         now,
         true,
     )? {
