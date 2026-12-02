@@ -60,6 +60,7 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   tabNameParameter: null,
   filterSelections: {},
   splitByFilterId: null,
+  perRecipientFilterId: null,
   status: ConfigStatus.Disabled,
 };
 

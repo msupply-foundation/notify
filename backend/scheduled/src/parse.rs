@@ -74,6 +74,9 @@ pub struct ScheduledNotificationPluginConfig {
     /// One Excel tab (or email) per picked value of this filter
     #[serde(default)]
     pub split_by_filter_id: Option<String>,
+    /// Each person sees only their own values of this filter, from their recipient list
+    #[serde(default)]
+    pub per_recipient_filter_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

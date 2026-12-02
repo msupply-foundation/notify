@@ -84,6 +84,8 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   filterSelections: Record<string, FilterSelection>;
   /** One Excel tab (or email) per picked value of this filter */
   splitByFilterId: string | null;
+  /** Each person sees only their own values of this filter */
+  perRecipientFilterId: string | null;
 }
 
 export type ScheduledOutput = 'message' | 'excel';

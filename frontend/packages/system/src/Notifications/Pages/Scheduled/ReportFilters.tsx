@@ -52,11 +52,14 @@ export const ReportFilters = ({
   const used = applicableFilters(
     filters ?? [],
     queriesSql,
-    draft.splitByFilterId
+    draft.perRecipientFilterId ?? draft.splitByFilterId
   );
   if (!used.length) return null;
 
   const listFilters = used.filter(f => f.filterType === FilterTypeNode.List);
+  const perRecipient = listFilters.find(
+    f => f.id === draft.perRecipientFilterId
+  );
 
   return (
     <Box display="flex" flexDirection="column" gap={2}>
@@ -68,7 +71,38 @@ export const ReportFilters = ({
         selections={draft.filterSelections}
         onChange={filterSelections => onUpdate({ filterSelections })}
       />
-      {draft.output === 'excel' && listFilters.length > 0 && (
+      {listFilters.length > 0 && (
+        <Box>
+          <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
+            {t('label.who-sees-what')}
+          </Typography>
+          <Select
+            value={draft.perRecipientFilterId ?? ''}
+            onChange={e =>
+              onUpdate({
+                perRecipientFilterId: e.target.value || null,
+                splitByFilterId: null,
+              })
+            }
+            options={[
+              { value: '', label: t('label.everyone-sees-all') },
+              ...listFilters.map(f => ({
+                value: f.id,
+                label: t('label.own-values-only', { name: f.name }),
+              })),
+            ]}
+          />
+          {perRecipient && (
+            <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
+              {t('message.own-values-help', {
+                name: perRecipient.name,
+                key: perRecipient.key,
+              })}
+            </Typography>
+          )}
+        </Box>
+      )}
+      {draft.output === 'excel' && !perRecipient && listFilters.length > 0 && (
         <Box>
           <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
             {t('label.split-tabs')}

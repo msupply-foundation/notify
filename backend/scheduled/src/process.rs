@@ -5,7 +5,7 @@ use repository::{NotificationConfigKind, NotificationConfigRowRepository};
 use service::{
     notification::enqueue::{
         create_failed_notification_events, create_notification_events, NotificationContext,
-        TemplateDefinition,
+        NotificationTarget, TemplateDefinition,
     },
     notification_config::{
         parameters::get_notification_parameters, query::NotificationConfig,
@@ -16,8 +16,9 @@ use service::{
 
 use crate::{
     excel_report::{process_excel_report, ExcelRunResult},
-    filters::{apply_to_parameter_sets, resolve_report_filters},
+    filters::{apply_to_parameter_sets, resolve_report_filters, ReportFilters},
     parse::{ReportOutput, ScheduledNotificationPluginConfig},
+    per_recipient::{group_by_values, group_filters, group_params, recipients_with_values},
     query::get_notification_query_results,
     NotificationError,
 };
@@ -82,6 +83,13 @@ pub fn process_scheduled_notifications(
         errored_notifications
     );
     Ok(notifications_processed)
+}
+
+/// One group of people's run, when each person sees only their own values
+struct PersonalRun {
+    params: HashMap<String, serde_json::Value>,
+    filters: ReportFilters,
+    recipients: Vec<NotificationTarget>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -199,26 +207,94 @@ fn try_process_scheduled_notifications(
     };
     let all_params = apply_to_parameter_sets(all_params, &report_filters);
 
-    if config.output == ReportOutput::Excel {
-        match process_excel_report(
-            ctx,
-            &scheduled_notification,
-            &config,
-            all_params,
-            &report_filters,
-            now,
-        )? {
-            ExcelRunResult::Sent => notification_result.notifications_created += 1,
-            ExcelRunResult::Skipped(reason) => {
-                log::info!("Skipping notification: {}", reason);
-                notification_result.skipped_count += 1;
+    // Each person sees only their own values: one run per group of people
+    let groups = match &report_filters.per_recipient {
+        None => None,
+        Some(by) => {
+            let mut runs = Vec::new();
+            for base in &all_params {
+                let people =
+                    match recipients_with_values(ctx, &scheduled_notification, base, &by.key) {
+                        Ok(people) => people,
+                        Err(reason) => {
+                            log::error!("Not sending {}: {}", config.title, reason);
+                            notification_result.failed_count += 1;
+                            continue;
+                        }
+                    };
+                let (groups, unmatched) = group_by_values(people, &by.options);
+                for target in unmatched {
+                    log::warn!(
+                        "{}: {} has no {} picked for this report, so gets nothing",
+                        config.title,
+                        target.to_address,
+                        by.filter_name
+                    );
+                }
+                for group in groups {
+                    runs.push(PersonalRun {
+                        params: group_params(base, &by.key, &group, by.options.len()),
+                        filters: group_filters(&report_filters, by, &group),
+                        recipients: group.recipients,
+                    });
+                }
             }
-            ExcelRunResult::Failed(_) => notification_result.failed_count += 1,
+            Some(runs)
+        }
+    };
+
+    if config.output == ReportOutput::Excel {
+        let results = match groups {
+            None => vec![process_excel_report(
+                ctx,
+                &scheduled_notification,
+                &config,
+                all_params,
+                &report_filters,
+                None,
+                now,
+            )?],
+            Some(runs) => {
+                let mut results = Vec::new();
+                for run in runs {
+                    results.push(process_excel_report(
+                        ctx,
+                        &scheduled_notification,
+                        &config,
+                        vec![run.params],
+                        &run.filters,
+                        Some(run.recipients),
+                        now,
+                    )?);
+                }
+                results
+            }
+        };
+        for result in results {
+            match result {
+                ExcelRunResult::Sent => notification_result.notifications_created += 1,
+                ExcelRunResult::Skipped(reason) => {
+                    log::info!("Skipping notification: {}", reason);
+                    notification_result.skipped_count += 1;
+                }
+                ExcelRunResult::Failed(_) => notification_result.failed_count += 1,
+            }
         }
         return Ok(notification_result);
     }
 
-    for mut template_params in all_params {
+    let runs: Vec<(
+        HashMap<String, serde_json::Value>,
+        Option<Vec<NotificationTarget>>,
+    )> = match groups {
+        None => all_params.into_iter().map(|p| (p, None)).collect(),
+        Some(runs) => runs
+            .into_iter()
+            .map(|r| (r.params, Some(r.recipients)))
+            .collect(),
+    };
+
+    for (mut template_params, given_recipients) in runs {
         // Put sql queries and appropriate data into Json Value for template
         let sql_params = serde_json::to_value(&template_params).map_err(|e| {
             NotificationError::InternalError(format!("Failed to parse sql params data: {:?}", e))
@@ -227,14 +303,16 @@ fn try_process_scheduled_notifications(
         log::info!("Processing parameter set: {}", sql_params);
 
         // Get the recipients
-        let notification_targets = get_notification_targets(
-            ctx,
-            &scheduled_notification,
-            sql_params.clone(),
-        )
-        .map_err(|e| {
-            NotificationError::InternalError(format!("Failed to get notification targets: {:?}", e))
-        })?;
+        let notification_targets = match given_recipients {
+            Some(given) => given,
+            None => get_notification_targets(ctx, &scheduled_notification, sql_params.clone())
+                .map_err(|e| {
+                    NotificationError::InternalError(format!(
+                        "Failed to get notification targets: {:?}",
+                        e
+                    ))
+                })?,
+        };
 
         // If there are no recipients, skip this parameter set
         if notification_targets.is_empty() {
