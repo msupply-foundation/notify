@@ -1,19 +1,17 @@
 import { applicableFilters, lookbackStart, usesKey } from './ReportFilters';
 import { FilterTypeNode } from '@notify-frontend/common';
 
-const filter = (
-  id: string,
-  key: string,
-  parentFilterId: string | null = null
-) => ({
+// A list filter whose options query uses the parent's key, if any
+const filter = (id: string, key: string, parentKey: string | null = null) => ({
   __typename: 'NotificationFilterNode' as const,
   id,
   name: id,
   key,
   filterType: FilterTypeNode.List,
-  optionsQuery: '',
+  optionsQuery: parentKey
+    ? `SELECT id FROM t WHERE p IN ({{ ${parentKey} }})`
+    : 'SELECT id FROM t',
   multiSelect: true,
-  parentFilterId,
   includeAll: true,
 });
 
@@ -33,9 +31,9 @@ describe('usesKey', () => {
 
 describe('applicableFilters', () => {
   const all = [
-    filter('store', 'store_ids', 'district'),
+    filter('store', 'store_ids', 'district_ids'),
     filter('province', 'province_ids'),
-    filter('district', 'district_ids', 'province'),
+    filter('district', 'district_ids', 'province_ids'),
     filter('item', 'item_ids'),
   ];
 

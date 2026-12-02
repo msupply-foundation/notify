@@ -169,13 +169,17 @@ mod tests {
         assert!(!uses_key("WHERE id = 'store_ids'", "store_ids"));
     }
 
-    fn filter(id: &str, key: &str, parent: Option<&str>) -> NotificationFilterRow {
+    /// A list filter whose options query uses the parent's key, if any
+    fn filter(id: &str, key: &str, parent_key: Option<&str>) -> NotificationFilterRow {
         NotificationFilterRow {
             id: id.to_string(),
             name: id.to_string(),
             key: key.to_string(),
             filter_type: FilterType::List,
-            parent_filter_id: parent.map(|p| p.to_string()),
+            options_query: match parent_key {
+                Some(p) => format!("SELECT id FROM t WHERE parent IN ({{{{ {} }}}})", p),
+                None => "SELECT id FROM t".to_string(),
+            },
             ..Default::default()
         }
     }
@@ -184,8 +188,8 @@ mod tests {
     fn test_applicable_filters_include_parents() {
         let all = vec![
             filter("province", "province_ids", None),
-            filter("district", "district_ids", Some("province")),
-            filter("store", "store_ids", Some("district")),
+            filter("district", "district_ids", Some("province_ids")),
+            filter("store", "store_ids", Some("district_ids")),
             filter("item", "item_ids", None),
         ];
         let config = ScheduledNotificationPluginConfig::default();

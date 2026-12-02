@@ -107,11 +107,25 @@ pub fn lookback_start(code: &str, to: DateTime<Utc>) -> Option<DateTime<Utc>> {
     }
 }
 
-/// Puts filters in an order where each parent comes before its children
+/// Filters whose key a list filter's options query uses, e.g. Store for
+/// "... WHERE store_id IN ({{ store_ids }})"
+pub fn parents_of<'a>(
+    filter: &NotificationFilterRow,
+    among: &'a [NotificationFilterRow],
+) -> Vec<&'a NotificationFilterRow> {
+    if filter.filter_type != FilterType::List {
+        return vec![];
+    }
+    among
+        .iter()
+        .filter(|other| other.id != filter.id && uses_key(&filter.options_query, &other.key))
+        .collect()
+}
+
+/// Puts filters in an order where each comes after the filters its options query uses
 pub fn order_by_parent(
     filters: &[NotificationFilterRow],
 ) -> Result<Vec<&NotificationFilterRow>, FilterError> {
-    let ids: HashSet<&str> = filters.iter().map(|f| f.id.as_str()).collect();
     let mut ordered: Vec<&NotificationFilterRow> = Vec::new();
     let mut placed: HashSet<&str> = HashSet::new();
 
@@ -121,24 +135,17 @@ pub fn order_by_parent(
             if placed.contains(filter.id.as_str()) {
                 continue;
             }
-            let ready = match &filter.parent_filter_id {
-                None => true,
-                Some(parent) if !ids.contains(parent.as_str()) => {
-                    return Err(FilterError::InvalidParent(format!(
-                        "Filter \"{}\" is narrowed by a filter that isn't included",
-                        filter.name
-                    )))
-                }
-                Some(parent) => placed.contains(parent.as_str()),
-            };
-            if ready {
+            if parents_of(filter, filters)
+                .iter()
+                .all(|p| placed.contains(p.id.as_str()))
+            {
                 placed.insert(&filter.id);
                 ordered.push(filter);
             }
         }
         if ordered.len() == before {
             return Err(FilterError::InvalidParent(
-                "Filters narrow each other in a loop".to_string(),
+                "Filters' options queries use each other's keys in a loop".to_string(),
             ));
         }
     }
@@ -296,7 +303,6 @@ pub struct UpsertFilter {
     pub filter_type: FilterType,
     pub options_query: String,
     pub multi_select: bool,
-    pub parent_filter_id: Option<String>,
     pub include_all: bool,
 }
 
@@ -343,8 +349,8 @@ pub fn upsert_filter(
     if input.filter_type == FilterType::List && input.options_query.trim().is_empty() {
         return bad("A list filter needs a query that returns its options");
     }
-    if input.filter_type != FilterType::List && input.parent_filter_id.is_some() {
-        return bad("Only list filters can be narrowed by another filter");
+    if input.filter_type == FilterType::List && uses_key(&input.options_query, &input.key) {
+        return bad("A filter's options query can't use its own key");
     }
 
     let now = Utc::now().naive_utc();
@@ -366,21 +372,15 @@ pub fn upsert_filter(
         filter_type: input.filter_type,
         options_query: input.options_query,
         multi_select: input.multi_select,
-        parent_filter_id: input.parent_filter_id,
+        // Worked out from the options query instead
+        parent_filter_id: None,
         created_at,
         updated_at: now,
         include_all: input.include_all,
         sort_order,
     };
 
-    // The parent must exist and be a list, and filters can't narrow each other in a loop
-    if let Some(parent_id) = &row.parent_filter_id {
-        match existing.iter().find(|f| &f.id == parent_id) {
-            Some(parent) if parent.filter_type == FilterType::List => {}
-            Some(_) => return bad("A filter can only be narrowed by a list filter"),
-            None => return bad("The filter that narrows this one doesn't exist"),
-        }
-    }
+    // Options queries can't use each other's keys in a loop
     let mut all: Vec<NotificationFilterRow> = existing
         .iter()
         .filter(|f| f.id != row.id)
@@ -388,7 +388,7 @@ pub fn upsert_filter(
         .collect();
     all.push(row.clone());
     if order_by_parent(&all).is_err() {
-        return bad("Filters can't narrow each other in a loop");
+        return bad("Filters' options queries can't use each other's keys in a loop");
     }
 
     if existing.iter().any(|f| f.id == row.id) {
@@ -419,13 +419,13 @@ pub fn reorder_filters(ctx: &ServiceContext, ids: &[String]) -> Result<(), Modif
 
 pub fn delete_filter(ctx: &ServiceContext, id: &str) -> Result<(), ModifyFilterError> {
     let repo = NotificationFilterRowRepository::new(&ctx.connection);
-    if let Some(child) = repo
-        .find_all()?
-        .into_iter()
-        .find(|f| f.parent_filter_id.as_deref() == Some(id))
+    let all = repo.find_all()?;
+    if let Some(child) = all
+        .iter()
+        .find(|f| parents_of(f, &all).iter().any(|p| p.id == id))
     {
         return Err(ModifyFilterError::BadUserInput(format!(
-            "\"{}\" is narrowed by this filter; change it first",
+            "\"{}\" uses this filter's key in its options query; change it first",
             child.name
         )));
     }
@@ -454,7 +454,6 @@ pub fn options_for_filter(
 pub fn preview_filter_options(
     ctx: &ServiceContext,
     options_query: &str,
-    parent_filter_id: Option<String>,
     now: DateTime<Utc>,
 ) -> Result<Vec<FilterOption>, FilterError> {
     let all = NotificationFilterRowRepository::new(&ctx.connection)
@@ -464,7 +463,6 @@ pub fn preview_filter_options(
         name: "Preview".to_string(),
         filter_type: FilterType::List,
         options_query: options_query.to_string(),
-        parent_filter_id,
         ..Default::default()
     };
     let all_picked: HashMap<String, FilterSelection> = all
@@ -500,24 +498,15 @@ fn options_with_parents(
             .collect());
     }
 
-    // Resolve only this filter's parents, then run its options query with their values
-    let mut ancestors = Vec::new();
-    let mut parent = filter.parent_filter_id.clone();
-    while let Some(id) = parent {
-        let p = all
-            .iter()
-            .find(|f| f.id == id)
-            .ok_or_else(|| FilterError::InvalidParent(format!("No filter {}", id)))?;
-        if ancestors
-            .iter()
-            .any(|a: &NotificationFilterRow| a.id == p.id)
-        {
-            return Err(FilterError::InvalidParent(
-                "Filters narrow each other in a loop".to_string(),
-            ));
+    // Resolve only the filters it uses (and theirs), then run its options query
+    let mut ancestors: Vec<NotificationFilterRow> = Vec::new();
+    let mut pending: Vec<&NotificationFilterRow> = parents_of(filter, all);
+    while let Some(p) = pending.pop() {
+        if ancestors.iter().any(|a| a.id == p.id) {
+            continue;
         }
         ancestors.push(p.clone());
-        parent = p.parent_filter_id.clone();
+        pending.extend(parents_of(p, all));
     }
     let resolved = resolve_filters(ctx, &ancestors, selections, now)?;
     filter_options(ctx, filter, &resolved.params)
@@ -561,7 +550,8 @@ pub fn filters_used_by(
         let parents: Vec<String> = all
             .iter()
             .filter(|f| wanted.contains(&f.id))
-            .filter_map(|f| f.parent_filter_id.clone())
+            .flat_map(|f| parents_of(f, all))
+            .map(|p| p.id.clone())
             .filter(|p| !wanted.contains(p))
             .collect();
         if parents.is_empty() {
@@ -647,16 +637,16 @@ mod tests {
 
     #[test]
     fn test_order_by_parent() {
-        let store = list("store", "store_ids", "", Some("district"));
-        let district = list("district", "district_ids", "", None);
+        // Store's options query uses District's key, so District comes first
+        let store = list("store", "store_ids", STORES, None);
+        let district = list("district", "district_ids", DISTRICTS, None);
         let both = [store.clone(), district.clone()];
         let ordered = order_by_parent(&both).unwrap();
         assert_eq!(ordered, vec![&district, &store]);
+        assert_eq!(parents_of(&store, &both), vec![&district]);
 
-        assert!(order_by_parent(&[store.clone()]).is_err());
-
-        let a = list("a", "a", "", Some("b"));
-        let b = list("b", "b", "", Some("a"));
+        let a = list("a", "a", "SELECT {{ b }}", None);
+        let b = list("b", "b", "SELECT {{ a }}", None);
         assert!(order_by_parent(&[a, b]).is_err());
     }
 
@@ -783,7 +773,6 @@ mod tests {
             filter_type: FilterType::List,
             options_query: if parent.is_some() { STORES } else { DISTRICTS }.to_string(),
             multi_select: true,
-            parent_filter_id: parent.map(|p| p.to_string()),
             include_all: true,
         }
     }
@@ -808,15 +797,14 @@ mod tests {
         };
         assert!(is_bad(upsert_filter(&ctx, upsert("x", "Store Ids", None))));
         assert!(is_bad(upsert_filter(&ctx, upsert("x", "store_ids", None))));
-        assert!(is_bad(upsert_filter(
-            &ctx,
-            upsert("x", "x_ids", Some("missing"))
-        )));
-        // district narrowed by store would be a loop
-        assert!(is_bad(upsert_filter(
-            &ctx,
-            upsert("district", "district_ids", Some("store"))
-        )));
+        // An options query can't use its own key
+        let mut own_key = upsert("x", "x_ids", None);
+        own_key.options_query = "SELECT {{ x_ids }}".to_string();
+        assert!(is_bad(upsert_filter(&ctx, own_key)));
+        // District's query using Store's key would be a loop
+        let mut looped = upsert("district", "district_ids", None);
+        looped.options_query = "SELECT id FROM d WHERE id IN ({{ store_ids }})".to_string();
+        assert!(is_bad(upsert_filter(&ctx, looped)));
         let mut no_query = upsert("x", "x_ids", None);
         no_query.options_query = "".to_string();
         assert!(is_bad(upsert_filter(&ctx, no_query)));
@@ -839,7 +827,7 @@ mod tests {
         );
 
         // No value/label columns: first column is the value, second the label
-        let preview = |sql: &str| preview_filter_options(&ctx, sql, None, now).unwrap();
+        let preview = |sql: &str| preview_filter_options(&ctx, sql, now).unwrap();
         assert_eq!(
             preview("SELECT 'Store A' AS name"),
             vec![FilterOption {
@@ -855,12 +843,7 @@ mod tests {
             }]
         );
         // Unsaved query narrowed by a saved parent (on All)
-        assert_eq!(
-            preview_filter_options(&ctx, STORES, Some("district".to_string()), now)
-                .unwrap()
-                .len(),
-            3
-        );
+        assert_eq!(preview_filter_options(&ctx, STORES, now).unwrap().len(), 3);
 
         // New filters go last; reordering sticks, and updates keep the place
         let names = |ctx: &ServiceContext| -> Vec<String> {

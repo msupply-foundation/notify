@@ -67,17 +67,15 @@ export const useNotificationFilterTestValues = () => {
 // Options an options query returns as it's being edited
 export const useNotificationFilterOptionsPreview = (
   optionsQuery: string,
-  parentFilterId: string | null | undefined,
   enabled = true
 ) => {
   const { client } = useGql();
   const sdk = getSdk(client);
   return useQuery(
-    [NOTIFICATION_FILTERS, 'preview', optionsQuery, parentFilterId],
+    [NOTIFICATION_FILTERS, 'preview', optionsQuery],
     async () => {
       const response = await sdk.NotificationFilterOptionsPreview({
         optionsQuery,
-        parentFilterId,
       });
       return response?.notificationFilterOptionsPreview ?? [];
     },

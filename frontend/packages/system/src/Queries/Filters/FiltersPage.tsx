@@ -35,6 +35,7 @@ import {
   useReorderNotificationFilters,
   useUpsertNotificationFilter,
 } from '../api';
+import { parentsOf, usesKey } from './FilterPickers';
 
 type FilterDraft = Omit<NotificationFilterRowFragment, '__typename'>;
 
@@ -45,7 +46,6 @@ const emptyFilter = (): FilterDraft => ({
   filterType: FilterTypeNode.List,
   optionsQuery: '',
   multiSelect: true,
-  parentFilterId: null,
   includeAll: true,
 });
 
@@ -62,8 +62,6 @@ export const FiltersPage = () => {
   const t = useTranslation('system');
   const { data: filters, isLoading } = useNotificationFilters();
   const [editing, setEditing] = useState<FilterDraft | null>(null);
-  const nameOf = (id?: string | null) =>
-    filters?.find(f => f.id === id)?.name ?? '';
   const { mutateAsync: reorder } = useReorderNotificationFilters();
   const { error } = useNotification();
 
@@ -103,7 +101,7 @@ export const FiltersPage = () => {
               <TableCell>{t('label.name')}</TableCell>
               <TableCell>{t('label.filter-key')}</TableCell>
               <TableCell>{t('label.filter-type')}</TableCell>
-              <TableCell>{t('label.narrowed-by')}</TableCell>
+              <TableCell>{t('label.uses-filters')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -142,7 +140,11 @@ export const FiltersPage = () => {
                   } }}`}</code>
                 </TableCell>
                 <TableCell>{t(typeLabel[f.filterType])}</TableCell>
-                <TableCell>{nameOf(f.parentFilterId)}</TableCell>
+                <TableCell>
+                  {parentsOf(f, filters)
+                    .map(p => p.name)
+                    .join(', ')}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -189,15 +191,17 @@ const FilterEditModal = ({
   }, [draft.optionsQuery]);
   const options = useNotificationFilterOptionsPreview(
     previewQuery,
-    draft.parentFilterId,
     isList && !!previewQuery.trim()
   );
 
   const update = (patch: Partial<FilterDraft>) =>
     setDraft(d => ({ ...d, ...patch }));
-  const parents = allFilters.filter(
-    f => f.id !== draft.id && f.filterType === FilterTypeNode.List
-  );
+  // Other filters whose keys this options query uses; their picks narrow it
+  const usedFilters = isList
+    ? allFilters.filter(
+        f => f.id !== draft.id && usesKey(draft.optionsQuery, f.key)
+      )
+    : [];
 
   const save = async () => {
     try {
@@ -209,7 +213,6 @@ const FilterEditModal = ({
           filterType: draft.filterType,
           optionsQuery: isList ? draft.optionsQuery : '',
           multiSelect: draft.multiSelect,
-          parentFilterId: isList ? draft.parentFilterId : null,
           includeAll: draft.includeAll,
         },
       });
@@ -312,31 +315,13 @@ const FilterEditModal = ({
               />
               <label htmlFor="includeAll">{t('label.include-all')}</label>
             </Box>
-            <Box>
+            {usedFilters.length > 0 && (
               <Typography sx={{ fontSize: '12px' }}>
-                {t('label.narrowed-by')}
+                {t('message.uses-filters', {
+                  names: usedFilters.map(f => f.name).join(', '),
+                })}
               </Typography>
-              <Select
-                value={draft.parentFilterId ?? ''}
-                onChange={e =>
-                  update({ parentFilterId: e.target.value || null })
-                }
-                options={[
-                  { value: '', label: t('label.none') },
-                  ...parents.map(p => ({ value: p.id, label: p.name })),
-                ]}
-              />
-              {draft.parentFilterId && (
-                <Typography sx={{ fontSize: '12px', paddingTop: 0.5 }}>
-                  {t('message.narrowed-by-help', {
-                    example: `{{ ${
-                      allFilters.find(f => f.id === draft.parentFilterId)
-                        ?.key ?? ''
-                    } }}`,
-                  })}
-                </Typography>
-              )}
-            </Box>
+            )}
             <Box display="flex" flexDirection="column" gap={1}>
               <Box display="flex" alignItems="center" gap={1}>
                 <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
