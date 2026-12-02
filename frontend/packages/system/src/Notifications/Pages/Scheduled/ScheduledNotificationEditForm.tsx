@@ -367,32 +367,38 @@ export const ScheduledNotificationEditForm = ({
                       onUpdate={onUpdate}
                       used={usedFilters}
                     />
-                    <Box>
-                      <Typography sx={{ fontSize: '10px' }}>
-                        {t('label.tab-name-parameter')}
-                      </Typography>
-                      <Select
-                        value={draft.tabNameParameter ?? ''}
-                        onChange={e =>
-                          onUpdate({ tabNameParameter: e.target.value || null })
-                        }
-                        options={[
-                          { label: t('label.tab-name-none'), value: '' },
-                          ...parameterNames.map(name => ({
-                            label: name,
-                            value: name,
-                          })),
-                        ]}
-                      />
-                    </Box>
+                    {parameterNames.length > 0 && (
+                      <Box>
+                        <Typography sx={{ fontSize: '10px' }}>
+                          {t('label.tab-name-parameter')}
+                        </Typography>
+                        <Select
+                          value={draft.tabNameParameter ?? ''}
+                          onChange={e =>
+                            onUpdate({
+                              tabNameParameter: e.target.value || null,
+                            })
+                          }
+                          options={[
+                            { label: t('label.tab-name-none'), value: '' },
+                            ...parameterNames.map(name => ({
+                              label: name,
+                              value: name,
+                            })),
+                          ]}
+                        />
+                      </Box>
+                    )}
                     <Box flexBasis="100%">
                       <Typography sx={{ fontSize: '12px' }}>
                         {t('label.file-name-preview')}:{' '}
                         <strong>{excelFileName(draft, new Date())}</strong>
                       </Typography>
-                      <Typography sx={{ fontSize: '12px' }}>
-                        {t('message.tab-name-parameter')}
-                      </Typography>
+                      {parameterNames.length > 0 && (
+                        <Typography sx={{ fontSize: '12px' }}>
+                          {t('message.tab-name-parameter')}
+                        </Typography>
+                      )}
                     </Box>
                   </Box>
                 )}

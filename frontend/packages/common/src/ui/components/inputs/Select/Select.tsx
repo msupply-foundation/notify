@@ -42,6 +42,8 @@ export const Select: FC<SelectProps> = React.forwardRef(
         },
       }}
       {...props}
+      // Show the label of an option whose value is ''
+      SelectProps={{ displayEmpty: true, ...props.SelectProps }}
     >
       {options.map(renderOption || defaultRenderOption)}
     </TextField>
