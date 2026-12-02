@@ -91,3 +91,10 @@ mutation UpsertNotificationFilter($input: UpsertNotificationFilterInput!) {
 mutation DeleteNotificationFilter($id: String!) {
   deleteNotificationFilter(id: $id)
 }
+
+query NotificationFilterTestValues(
+  $sql: String!
+  $selections: [FilterSelectionInput!]
+) {
+  notificationFilterTestValues(sql: $sql, selections: $selections)
+}

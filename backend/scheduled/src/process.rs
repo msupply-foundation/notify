@@ -167,7 +167,12 @@ fn try_process_scheduled_notifications(
     }
 
     // Report filters: worked out at send time, so "All" includes new values
-    let report_filters = match resolve_report_filters(ctx, &config, Utc.from_utc_datetime(&now)) {
+    let report_filters = match resolve_report_filters(
+        ctx,
+        &config,
+        &scheduled_notification.sql_recipient_list_ids,
+        Utc.from_utc_datetime(&now),
+    ) {
         Ok(filters) => filters,
         Err(reason) => {
             log::error!("Not sending {}: {}", config.title, reason);
@@ -1004,5 +1009,91 @@ mod test {
             .as_ref()
             .unwrap()
             .contains("District"));
+    }
+
+    // A recipient list can use a filter the report's queries don't
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_sql_recipients_use_filter() {
+        use repository::{
+            FilterType, NotificationFilterRow, NotificationFilterRowRepository,
+            NotificationQueryRow, NotificationQueryRowRepository, SqlRecipientListRow,
+            SqlRecipientListRowRepository,
+        };
+        use service::notification_filter::FilterSelection;
+
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_sql_recipients_use_filter",
+            MockDataInserts::none(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+        let connection = &service_context.connection;
+
+        NotificationFilterRowRepository::new(connection)
+            .insert_one(&NotificationFilterRow {
+                id: "District".to_string(),
+                name: "District".to_string(),
+                key: "district_ids".to_string(),
+                filter_type: FilterType::List,
+                options_query:
+                    "SELECT * FROM (VALUES ('n', 'North'), ('s', 'South')) AS t(value, label)"
+                        .to_string(),
+                multi_select: true,
+                ..Default::default()
+            })
+            .unwrap();
+        NotificationQueryRowRepository::new(connection)
+            .insert_one(&NotificationQueryRow {
+                id: "plain".to_string(),
+                name: "Plain".to_string(),
+                reference_name: "plain".to_string(),
+                query: "SELECT 1 AS one".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+        SqlRecipientListRowRepository::new(connection)
+            .insert_one(&SqlRecipientListRow {
+                id: "district_contacts".to_string(),
+                name: "District contacts".to_string(),
+                query: "SELECT d AS id, d AS name, 'EMAIL' AS notification_type, d || '@example.com' AS to_address FROM (VALUES ('n'), ('s')) AS t(d) WHERE d IN ({{ district_ids }})".to_string(),
+                required_parameters: "[]".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let mut sch_config = excel_config("plain".to_string());
+        sch_config.filter_selections = HashMap::from([(
+            "District".to_string(),
+            FilterSelection {
+                all: false,
+                values: vec!["n".to_string()],
+            },
+        )]);
+        let notification_config = NotificationConfig {
+            id: "recipients_filter".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            sql_recipient_list_ids: vec!["district_contacts".to_string()],
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(result.notifications_created, 1);
+        let events = NotificationEventRowRepository::new(connection)
+            .un_sent()
+            .unwrap();
+        // Only the North contact
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].to_address, "n@example.com");
     }
 }

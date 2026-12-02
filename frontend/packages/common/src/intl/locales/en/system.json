@@ -153,5 +153,8 @@
   "label.split-tabs": "Excel tabs",
   "label.no-split": "One tab per query",
   "label.split-by": "One tab per {{name}}",
-  "message.lookback-dates": "Data from {{from}} to {{to}} (counted back from when it sends)"
+  "message.lookback-dates": "Data from {{from}} to {{to}} (counted back from when it sends)",
+  "message.filter-used": "This query uses this filter. Remove its key from the SQL to stop using it.",
+  "message.filter-add": "Click to add {{snippet}} to the end of the query, then move it into your WHERE clause.",
+  "message.filter-test-values": "Pick values to test with. On a report these are picked on the report itself."
 }

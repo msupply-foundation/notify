@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BasicTextInput,
   Box,
@@ -30,6 +30,7 @@ import { DraftNotificationQuery } from './types';
 import { useUpdateNotificationQuery } from '../api';
 import { NotificationQueryRowFragment } from '../api/operations.generated';
 import { SidePanel } from './SidePanel';
+import { FiltersForSql, useFiltersForSql } from '../Filters/FiltersForSql';
 
 const createNotificationQuery = (
   seed?: DraftNotificationQuery | null
@@ -77,16 +78,17 @@ export const QueryEditor = ({
   } = useToggle(false);
 
   const [draft, setDraft] = useState(createNotificationQuery(entity));
-  const hasParams = useMemo(
-    () => TeraUtils.extractParams(draft.query).length > 0,
-    [draft]
-  );
+  const filtersForSql = useFiltersForSql(draft.query);
+  const { typedParams, provided } = filtersForSql;
+  const hasParams = typedParams.length > 0;
 
   const onUpdate = (patch: Partial<DraftNotificationQuery>) => {
     setDraft({ ...draft, ...patch });
     // Update parameters
     if (patch.query) {
-      const params = TeraUtils.extractParams(patch.query);
+      const params = TeraUtils.extractParams(patch.query).filter(
+        p => !provided.has(p)
+      );
       setDraft({ ...draft, ...patch, requiredParameters: params });
     }
     setIsSaved(false);
@@ -105,15 +107,15 @@ export const QueryEditor = ({
     useUpdateNotificationQuery();
 
   const onSave = async (draft: DraftNotificationQuery) => {
-    const { id, name, referenceName, description, query, requiredParameters } =
-      draft;
+    const { id, name, referenceName, description, query } = draft;
     const input = {
       id,
       name,
       referenceName,
       description,
       query,
-      requiredParameters,
+      // Filter keys are picked on each report, not typed in
+      requiredParameters: typedParams,
     };
 
     await update({ input });
@@ -121,7 +123,7 @@ export const QueryEditor = ({
     setIsSaved(true);
   };
 
-  const allParamsSet = TeraUtils.extractParams(draft.query).every(param => {
+  const allParamsSet = typedParams.every(param => {
     return queryParams[param] !== (undefined && "");
   });
 
@@ -132,7 +134,10 @@ export const QueryEditor = ({
       isLoading={queryLoading}
       startIcon={<ZapIcon />}
       onClick={() => {
-        runQuery(draft.query, TeraUtils.keyedParamsAsTeraJson(queryParams));
+        filtersForSql
+          .withFilterValues(TeraUtils.keyedParamsAsTeraJson(queryParams))
+          .then(params => runQuery(draft.query, params))
+          .catch(err => error(err.message)());
       }}
     >
       {t('label.test-sql-query')}
@@ -155,7 +160,7 @@ export const QueryEditor = ({
   return (
     <>
       <SidePanel
-        query={draft.query}
+        params={typedParams}
         queryParams={queryParams}
         onUpdateQueryParams={onUpdateQueryParams}
         generatedQuery={generatedQuery}
@@ -250,6 +255,13 @@ export const QueryEditor = ({
               minRows={4}
               maxRows={10}
             />
+            <FiltersForSql
+              sql={draft.query}
+              state={filtersForSql}
+              onInsert={snippet =>
+                onUpdate({ query: `${draft.query.trimEnd()}\n${snippet}` })
+              }
+            />
           </Grid>
         </Paper>
       </AppBarContentPortal>
@@ -277,7 +289,7 @@ export const QueryEditor = ({
               ) : (
                 <>
                   <Typography component={'span'} sx={{ color: 'gray.dark' }}>
-                    {TeraUtils.extractParams(draft.query).join(', ')}
+                    {typedParams.join(', ')}
                   </Typography>
                   <IconButton
                     height="24px"

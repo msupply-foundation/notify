@@ -72,6 +72,14 @@ export type DeleteNotificationFilterMutationVariables = Types.Exact<{
 
 export type DeleteNotificationFilterMutation = { __typename: 'FullMutation', deleteNotificationFilter: string };
 
+export type NotificationFilterTestValuesQueryVariables = Types.Exact<{
+  sql: Types.Scalars['String']['input'];
+  selections?: Types.InputMaybe<Array<Types.FilterSelectionInput> | Types.FilterSelectionInput>;
+}>;
+
+
+export type NotificationFilterTestValuesQuery = { __typename: 'FullQuery', notificationFilterTestValues: string };
+
 export const NotificationQueryRowFragmentDoc = gql`
     fragment NotificationQueryRow on NotificationQueryNode {
   id
@@ -170,6 +178,11 @@ export const DeleteNotificationFilterDocument = gql`
   deleteNotificationFilter(id: $id)
 }
     `;
+export const NotificationFilterTestValuesDocument = gql`
+    query NotificationFilterTestValues($sql: String!, $selections: [FilterSelectionInput!]) {
+  notificationFilterTestValues(sql: $sql, selections: $selections)
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -204,6 +217,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     DeleteNotificationFilter(variables: DeleteNotificationFilterMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<DeleteNotificationFilterMutation> {
       return withWrapper((wrappedRequestHeaders) => client.request<DeleteNotificationFilterMutation>(DeleteNotificationFilterDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'DeleteNotificationFilter', 'mutation');
+    },
+    NotificationFilterTestValues(variables: NotificationFilterTestValuesQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFilterTestValuesQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<NotificationFilterTestValuesQuery>(NotificationFilterTestValuesDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilterTestValues', 'query');
     }
   };
 }

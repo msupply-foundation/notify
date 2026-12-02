@@ -201,3 +201,33 @@ pub fn delete_notification_filter(ctx: &Context<'_>, id: String) -> Result<Strin
     delete_filter(&service_context, &id).map_err(modify_error)?;
     Ok(id)
 }
+
+/// Values for testing SQL that uses filters: the filters it uses, with the
+/// given picks, as JSON parameters ({"store_ids": "'a', 'b'", ...})
+pub fn notification_filter_test_values(
+    ctx: &Context<'_>,
+    sql: String,
+    selections: Vec<FilterSelectionInput>,
+) -> Result<String> {
+    let service_context = admin_context(ctx)?;
+    let selections: HashMap<String, FilterSelection> = selections
+        .into_iter()
+        .map(|s| {
+            (
+                s.filter_id,
+                FilterSelection {
+                    all: s.all,
+                    values: s.values,
+                },
+            )
+        })
+        .collect();
+    let values = service::notification_filter::filter_values_for_sql(
+        &service_context,
+        &sql,
+        &selections,
+        chrono::Utc::now(),
+    )
+    .map_err(filter_error)?;
+    Ok(serde_json::to_string(&values).unwrap_or_else(|_| "{}".to_string()))
+}

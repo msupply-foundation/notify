@@ -63,6 +63,16 @@ impl NotificationQueryQueries {
         notification_filters(ctx)
     }
 
+    /// Values for testing SQL that uses filters, as JSON parameters
+    pub async fn notification_filter_test_values(
+        &self,
+        ctx: &Context<'_>,
+        sql: String,
+        selections: Option<Vec<FilterSelectionInput>>,
+    ) -> Result<String> {
+        notification_filter_test_values(ctx, sql, selections.unwrap_or_default())
+    }
+
     /// Options for one filter's dropdown, narrowed by what's picked for its parents
     pub async fn notification_filter_options(
         &self,
