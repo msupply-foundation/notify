@@ -63,3 +63,24 @@ export const useNotificationFilterTestValues = () => {
   const sdk = getSdk(client);
   return useMutation(sdk.NotificationFilterTestValues);
 };
+
+// Options an options query returns as it's being edited
+export const useNotificationFilterOptionsPreview = (
+  optionsQuery: string,
+  parentFilterId: string | null | undefined,
+  enabled = true
+) => {
+  const { client } = useGql();
+  const sdk = getSdk(client);
+  return useQuery(
+    [NOTIFICATION_FILTERS, 'preview', optionsQuery, parentFilterId],
+    async () => {
+      const response = await sdk.NotificationFilterOptionsPreview({
+        optionsQuery,
+        parentFilterId,
+      });
+      return response?.notificationFilterOptionsPreview ?? [];
+    },
+    { enabled, retry: false, keepPreviousData: true }
+  );
+};

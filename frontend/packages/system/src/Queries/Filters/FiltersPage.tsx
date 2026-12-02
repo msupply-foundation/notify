@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Chip from '@mui/material/Chip';
 import Alert from '@mui/material/Alert';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -17,6 +18,7 @@ import {
   FnUtils,
   LoadingButton,
   PlusCircleIcon,
+  RunIcon,
   Select,
   Typography,
   useDialog,
@@ -27,7 +29,7 @@ import { DeleteIcon } from '@common/icons';
 import {
   NotificationFilterRowFragment,
   useDeleteNotificationFilter,
-  useNotificationFilterOptions,
+  useNotificationFilterOptionsPreview,
   useNotificationFilters,
   useUpsertNotificationFilter,
 } from '../api';
@@ -42,7 +44,10 @@ const emptyFilter = (): FilterDraft => ({
   optionsQuery: '',
   multiSelect: true,
   parentFilterId: null,
+  includeAll: true,
 });
+
+const PREVIEW_LIMIT = 50;
 
 const typeLabel = {
   [FilterTypeNode.List]: 'label.filter-type-list',
@@ -134,18 +139,26 @@ const FilterEditModal = ({
   const { Modal } = useDialog({ isOpen: true, onClose });
   const { success, error } = useNotification();
   const [draft, setDraft] = useState<FilterDraft>(filter);
-  const [testing, setTesting] = useState(false);
   const { mutateAsync: upsert, isLoading: saving } =
     useUpsertNotificationFilter();
   const { mutateAsync: remove, isLoading: deleting } =
     useDeleteNotificationFilter();
-  const options = useNotificationFilterOptions(draft.id, [], testing && !isNew);
-
-  const update = (patch: Partial<FilterDraft>) => {
-    setTesting(false);
-    setDraft(d => ({ ...d, ...patch }));
-  };
   const isList = draft.filterType === FilterTypeNode.List;
+
+  // Preview what's in the box (saved or not), shortly after typing stops
+  const [previewQuery, setPreviewQuery] = useState(draft.optionsQuery);
+  useEffect(() => {
+    const timer = setTimeout(() => setPreviewQuery(draft.optionsQuery), 800);
+    return () => clearTimeout(timer);
+  }, [draft.optionsQuery]);
+  const options = useNotificationFilterOptionsPreview(
+    previewQuery,
+    draft.parentFilterId,
+    isList && !!previewQuery.trim()
+  );
+
+  const update = (patch: Partial<FilterDraft>) =>
+    setDraft(d => ({ ...d, ...patch }));
   const parents = allFilters.filter(
     f => f.id !== draft.id && f.filterType === FilterTypeNode.List
   );
@@ -161,6 +174,7 @@ const FilterEditModal = ({
           optionsQuery: isList ? draft.optionsQuery : '',
           multiSelect: draft.multiSelect,
           parentFilterId: isList ? draft.parentFilterId : null,
+          includeAll: draft.includeAll,
         },
       });
       success(t('message.filter-saved'))();
@@ -254,6 +268,14 @@ const FilterEditModal = ({
               />
               <label htmlFor="multiSelect">{t('label.multi-select')}</label>
             </Box>
+            <Box display="flex" alignItems="center" gap={1}>
+              <Checkbox
+                id="includeAll"
+                checked={draft.includeAll}
+                onClick={() => update({ includeAll: !draft.includeAll })}
+              />
+              <label htmlFor="includeAll">{t('label.include-all')}</label>
+            </Box>
             <Box>
               <Typography sx={{ fontSize: '12px' }}>
                 {t('label.narrowed-by')}
@@ -280,36 +302,58 @@ const FilterEditModal = ({
               )}
             </Box>
             <Box display="flex" flexDirection="column" gap={1}>
-              <Box display="flex" gap={1}>
+              <Box display="flex" alignItems="center" gap={1}>
+                <Typography sx={{ fontSize: '12px', fontWeight: 700 }}>
+                  {t('label.preview-of-values')}
+                  {options.data && !options.isError
+                    ? ` (${options.data.length})`
+                    : ''}
+                </Typography>
                 <LoadingButton
                   isLoading={options.isFetching}
-                  disabled={isNew}
-                  onClick={() => setTesting(true)}
+                  disabled={!draft.optionsQuery.trim()}
+                  startIcon={<RunIcon />}
+                  variant="outlined"
+                  onClick={() =>
+                    previewQuery === draft.optionsQuery
+                      ? options.refetch()
+                      : setPreviewQuery(draft.optionsQuery)
+                  }
                 >
-                  {t('button.test-options')}
+                  {t('button.run-query')}
                 </LoadingButton>
-                {isNew && (
-                  <Typography sx={{ fontSize: '12px', alignSelf: 'center' }}>
-                    {t('message.save-to-test')}
-                  </Typography>
-                )}
               </Box>
-              {testing && options.isError && (
+              {options.isError ? (
                 <Alert severity="error">
                   {(options.error as Error)?.message}
                 </Alert>
-              )}
-              {testing && options.data && (
-                <Typography sx={{ fontSize: '12px' }}>
-                  {t('message.options-found', {
-                    count: options.data.length,
-                  })}{' '}
-                  {options.data
-                    .slice(0, 20)
-                    .map(o => o.label)
-                    .join(', ')}
-                  {options.data.length > 20 ? '…' : ''}
+              ) : options.data && options.data.length === 0 ? (
+                <Typography sx={{ fontSize: '12px', fontStyle: 'italic' }}>
+                  {t('message.no-options')}
                 </Typography>
+              ) : (
+                <Box display="flex" flexWrap="wrap" gap={0.5}>
+                  {draft.includeAll && options.data && (
+                    <Chip size="small" color="primary" label={t('label.all')} />
+                  )}
+                  {(options.data ?? []).slice(0, PREVIEW_LIMIT).map(o => (
+                    <Chip
+                      key={o.value}
+                      size="small"
+                      label={o.label}
+                      title={o.label === o.value ? undefined : o.value}
+                    />
+                  ))}
+                  {(options.data?.length ?? 0) > PREVIEW_LIMIT && (
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={t('label.and-more', {
+                        count: (options.data?.length ?? 0) - PREVIEW_LIMIT,
+                      })}
+                    />
+                  )}
+                </Box>
               )}
             </Box>
           </>

@@ -43,12 +43,12 @@ export type TestNotificationQueryQueryVariables = Types.Exact<{
 
 export type TestNotificationQueryQuery = { __typename: 'FullQuery', runSqlQueryWithParameters: { __typename: 'NodeError' } | { __typename: 'QueryResultNode', queryError?: string | null, query: string, results: string } };
 
-export type NotificationFilterRowFragment = { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null };
+export type NotificationFilterRowFragment = { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean };
 
 export type NotificationFiltersQueryVariables = Types.Exact<{ [key: string]: never; }>;
 
 
-export type NotificationFiltersQuery = { __typename: 'FullQuery', notificationFilters: Array<{ __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null }> };
+export type NotificationFiltersQuery = { __typename: 'FullQuery', notificationFilters: Array<{ __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean }> };
 
 export type NotificationFilterOptionsQueryVariables = Types.Exact<{
   filterId: Types.Scalars['String']['input'];
@@ -63,7 +63,7 @@ export type UpsertNotificationFilterMutationVariables = Types.Exact<{
 }>;
 
 
-export type UpsertNotificationFilterMutation = { __typename: 'FullMutation', upsertNotificationFilter: { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null } };
+export type UpsertNotificationFilterMutation = { __typename: 'FullMutation', upsertNotificationFilter: { __typename: 'NotificationFilterNode', id: string, name: string, key: string, filterType: Types.FilterTypeNode, optionsQuery: string, multiSelect: boolean, parentFilterId?: string | null, includeAll: boolean } };
 
 export type DeleteNotificationFilterMutationVariables = Types.Exact<{
   id: Types.Scalars['String']['input'];
@@ -79,6 +79,14 @@ export type NotificationFilterTestValuesQueryVariables = Types.Exact<{
 
 
 export type NotificationFilterTestValuesQuery = { __typename: 'FullQuery', notificationFilterTestValues: string };
+
+export type NotificationFilterOptionsPreviewQueryVariables = Types.Exact<{
+  optionsQuery: Types.Scalars['String']['input'];
+  parentFilterId?: Types.InputMaybe<Types.Scalars['String']['input']>;
+}>;
+
+
+export type NotificationFilterOptionsPreviewQuery = { __typename: 'FullQuery', notificationFilterOptionsPreview: Array<{ __typename: 'FilterOptionNode', value: string, label: string }> };
 
 export const NotificationQueryRowFragmentDoc = gql`
     fragment NotificationQueryRow on NotificationQueryNode {
@@ -99,6 +107,7 @@ export const NotificationFilterRowFragmentDoc = gql`
   optionsQuery
   multiSelect
   parentFilterId
+  includeAll
 }
     `;
 export const NotificationQueriesDocument = gql`
@@ -183,6 +192,17 @@ export const NotificationFilterTestValuesDocument = gql`
   notificationFilterTestValues(sql: $sql, selections: $selections)
 }
     `;
+export const NotificationFilterOptionsPreviewDocument = gql`
+    query NotificationFilterOptionsPreview($optionsQuery: String!, $parentFilterId: String) {
+  notificationFilterOptionsPreview(
+    optionsQuery: $optionsQuery
+    parentFilterId: $parentFilterId
+  ) {
+    value
+    label
+  }
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -220,6 +240,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     NotificationFilterTestValues(variables: NotificationFilterTestValuesQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFilterTestValuesQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<NotificationFilterTestValuesQuery>(NotificationFilterTestValuesDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilterTestValues', 'query');
+    },
+    NotificationFilterOptionsPreview(variables: NotificationFilterOptionsPreviewQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFilterOptionsPreviewQuery> {
+      return withWrapper((wrappedRequestHeaders) => client.request<NotificationFilterOptionsPreviewQuery>(NotificationFilterOptionsPreviewDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilterOptionsPreview', 'query');
     }
   };
 }

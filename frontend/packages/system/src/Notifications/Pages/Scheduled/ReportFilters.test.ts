@@ -14,6 +14,7 @@ const filter = (
   optionsQuery: '',
   multiSelect: true,
   parentFilterId,
+  includeAll: true,
 });
 
 describe('usesKey', () => {

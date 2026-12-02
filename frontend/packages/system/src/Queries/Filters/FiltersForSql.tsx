@@ -7,7 +7,10 @@ import {
   Typography,
   useTranslation,
 } from '@notify-frontend/common';
-import { useNotificationFilterTestValues, useNotificationFilters } from '../api';
+import {
+  useNotificationFilterTestValues,
+  useNotificationFilters,
+} from '../api';
 import {
   applicableFilters,
   FilterPick,
@@ -60,8 +63,8 @@ export const keySnippet = (key: string, type: FilterTypeNode) =>
   type === FilterTypeNode.Lookback
     ? `BETWEEN {{ ${key}_from }} AND {{ ${key}_to }}`
     : type === FilterTypeNode.Text
-      ? `= {{ ${key} }}`
-      : `IN ({{ ${key} }})`;
+    ? `= {{ ${key} }}`
+    : `IN ({{ ${key} }})`;
 
 /**
  * Every filter as a chip: ticked if the SQL uses it, click to add its key.

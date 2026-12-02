@@ -404,6 +404,8 @@ export type FullQuery = {
   notificationEvents: NotificationEventsResponse;
   /** Options for one filter's dropdown, narrowed by what's picked for its parents */
   notificationFilterOptions: Array<FilterOptionNode>;
+  /** Options an options query returns as it's being edited, parents on All */
+  notificationFilterOptionsPreview: Array<FilterOptionNode>;
   /** Values for testing SQL that uses filters, as JSON parameters */
   notificationFilterTestValues: Scalars['String']['output'];
   /** Report filters set up on the Queries page */
@@ -459,6 +461,12 @@ export type FullQueryNotificationEventsArgs = {
 export type FullQueryNotificationFilterOptionsArgs = {
   filterId: Scalars['String']['input'];
   selections?: InputMaybe<Array<FilterSelectionInput>>;
+};
+
+
+export type FullQueryNotificationFilterOptionsPreviewArgs = {
+  optionsQuery: Scalars['String']['input'];
+  parentFilterId?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -769,6 +777,8 @@ export type NotificationFilterNode = {
   __typename: 'NotificationFilterNode';
   filterType: FilterTypeNode;
   id: Scalars['String']['output'];
+  /** Reports offer "All" for this filter */
+  includeAll: Scalars['Boolean']['output'];
   /** Name the SQL uses, e.g. store_ids */
   key: Scalars['String']['output'];
   multiSelect: Scalars['Boolean']['output'];
@@ -1070,6 +1080,7 @@ export type UpdateUserAccountResponse = UserAccountNode;
 export type UpsertNotificationFilterInput = {
   filterType: FilterTypeNode;
   id: Scalars['String']['input'];
+  includeAll?: Scalars['Boolean']['input'];
   key: Scalars['String']['input'];
   multiSelect?: Scalars['Boolean']['input'];
   name: Scalars['String']['input'];

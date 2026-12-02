@@ -168,23 +168,22 @@ pub fn filter_options(
     }
     let rows: Vec<Value> =
         serde_json::from_str(&result.results).map_err(|e| failed(e.to_string()))?;
-    // Rows without a value column would be dropped silently
-    if let Some(first) = rows.first().and_then(|r| r.as_object()) {
-        if !first.contains_key("value") {
-            let columns: Vec<&str> = first.keys().map(|k| k.as_str()).collect();
-            return Err(failed(format!(
-                "It must return a column named value (and optionally label), e.g. SELECT id AS value, name AS label FROM store. It returned: {}",
-                columns.join(", ")
-            )));
-        }
-    }
-
     Ok(rows
         .iter()
         .filter_map(|row| {
-            let value = value_to_string(row.get("value")?)?;
+            // value and label columns, else first and second column (as Grafana does)
+            let row = row.as_object()?;
+            let mut columns = row.values();
+            let first = columns.next();
+            let second = columns.next();
+            let value = value_to_string(row.get("value").or(first)?)?;
             let label = row
                 .get("label")
+                .or(if row.contains_key("value") {
+                    None
+                } else {
+                    second
+                })
                 .and_then(value_to_string)
                 .unwrap_or_else(|| value.clone());
             Some(FilterOption { value, label })
@@ -298,6 +297,7 @@ pub struct UpsertFilter {
     pub options_query: String,
     pub multi_select: bool,
     pub parent_filter_id: Option<String>,
+    pub include_all: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -363,6 +363,7 @@ pub fn upsert_filter(
         parent_filter_id: input.parent_filter_id,
         created_at,
         updated_at: now,
+        include_all: input.include_all,
     };
 
     // The parent must exist and be a list, and filters can't narrow each other in a loop
@@ -422,7 +423,48 @@ pub fn options_for_filter(
         .iter()
         .find(|f| f.id == filter_id)
         .ok_or_else(|| FilterError::InvalidParent(format!("No filter {}", filter_id)))?;
+    options_with_parents(ctx, &all, filter, selections, now)
+}
 
+/// Options for a filter as it's being edited (not saved yet), parents on All
+pub fn preview_filter_options(
+    ctx: &ServiceContext,
+    options_query: &str,
+    parent_filter_id: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<Vec<FilterOption>, FilterError> {
+    let all = NotificationFilterRowRepository::new(&ctx.connection)
+        .find_all()
+        .map_err(|e| FilterError::InvalidParent(format!("{:?}", e)))?;
+    let draft = NotificationFilterRow {
+        name: "Preview".to_string(),
+        filter_type: FilterType::List,
+        options_query: options_query.to_string(),
+        parent_filter_id,
+        ..Default::default()
+    };
+    let all_picked: HashMap<String, FilterSelection> = all
+        .iter()
+        .map(|f| {
+            (
+                f.id.clone(),
+                FilterSelection {
+                    all: true,
+                    values: vec![],
+                },
+            )
+        })
+        .collect();
+    options_with_parents(ctx, &all, &draft, &all_picked, now)
+}
+
+fn options_with_parents(
+    ctx: &ServiceContext,
+    all: &[NotificationFilterRow],
+    filter: &NotificationFilterRow,
+    selections: &HashMap<String, FilterSelection>,
+    now: DateTime<Utc>,
+) -> Result<Vec<FilterOption>, FilterError> {
     if filter.filter_type != FilterType::List {
         return Ok(LOOKBACK_OPTIONS
             .iter()
@@ -718,6 +760,7 @@ mod tests {
             options_query: if parent.is_some() { STORES } else { DISTRICTS }.to_string(),
             multi_select: true,
             parent_filter_id: parent.map(|p| p.to_string()),
+            include_all: true,
         }
     }
 
@@ -771,17 +814,29 @@ mod tests {
             3
         );
 
-        // No value column: a clear error, not zero options
-        let mut no_value = upsert("names", "store_names", None);
-        no_value.options_query = "SELECT 'Store A' AS name".to_string();
-        upsert_filter(&ctx, no_value).unwrap();
-        match options_for_filter(&ctx, "names", &HashMap::new(), now) {
-            Err(FilterError::OptionsQueryFailed { error, .. }) => {
-                assert!(error.contains("column named value") && error.contains("name"))
-            }
-            other => panic!("expected an error, got {:?}", other.map(|o| o.len())),
-        }
-        delete_filter(&ctx, "names").unwrap();
+        // No value/label columns: first column is the value, second the label
+        let preview = |sql: &str| preview_filter_options(&ctx, sql, None, now).unwrap();
+        assert_eq!(
+            preview("SELECT 'Store A' AS name"),
+            vec![FilterOption {
+                value: "Store A".to_string(),
+                label: "Store A".to_string()
+            }]
+        );
+        assert_eq!(
+            preview("SELECT 'a' AS id, 'Store A' AS name"),
+            vec![FilterOption {
+                value: "a".to_string(),
+                label: "Store A".to_string()
+            }]
+        );
+        // Unsaved query narrowed by a saved parent (on All)
+        assert_eq!(
+            preview_filter_options(&ctx, STORES, Some("district".to_string()), now)
+                .unwrap()
+                .len(),
+            3
+        );
 
         // Can't delete a filter another one is narrowed by
         assert!(delete_filter(&ctx, "district").is_err());
