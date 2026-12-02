@@ -9,11 +9,14 @@ import {
   PlusCircleIcon,
   SearchAndDeleteToolbar,
   TableProvider,
+  Tooltip,
   Typography,
   createTableStore,
   useColumns,
 } from '@common/ui';
 import { useEditModal, useQueryParamsState } from '@common/hooks';
+import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import { NotificationConfigRowFragment, useNotificationConfigs } from '../api';
 import { useDeleteNotificationConfig } from '../api/hooks/useDeleteNotificationConfig';
 import { ConfigKind, useNavigate } from '@notify-frontend/common';
@@ -63,6 +66,19 @@ export const ListView = ({ kind }: ListViewProps) => {
           <Typography>{t(`config-status.${props.rowData.status}`)}</Typography>
         ),
       },
+      {
+        key: 'lastFailure',
+        label: 'label.last-run',
+        sortable: false,
+        Cell: props =>
+          props.rowData.lastFailure ? (
+            <Tooltip title={props.rowData.lastFailure.reason}>
+              <Typography sx={{ color: 'error.main', fontWeight: 700 }}>
+                {t('label.last-run-failed')}
+              </Typography>
+            </Tooltip>
+          ) : null,
+      },
       'selection',
     ],
     { sortBy: queryParams.sortBy, onChangeSortBy: updateSortQuery },
@@ -71,6 +87,12 @@ export const ListView = ({ kind }: ListViewProps) => {
 
   const { data, isError, isLoading } = useNotificationConfigs(queryParams);
   const notificationConfigs = data?.nodes ?? [];
+
+  // Reports whose last run failed in the past day
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const recentFailures = notificationConfigs.filter(
+    n => n.lastFailure && new Date(n.lastFailure.failedAt).getTime() > dayAgo
+  );
 
   const { mutateAsync: deleteNotificationConfig, invalidateQueries } =
     useDeleteNotificationConfig();
@@ -106,6 +128,15 @@ export const ListView = ({ kind }: ListViewProps) => {
           {t('label.new-notification')}
         </LoadingButton>
       </AppBarButtonsPortal>
+      {recentFailures.length > 0 && (
+        <Alert severity="error" sx={{ margin: 2, marginBottom: 0 }}>
+          <AlertTitle>
+            {t('message.reports-failed', { count: recentFailures.length })}
+          </AlertTitle>
+          {recentFailures.map(n => n.title).join(', ')}.{' '}
+          {t('message.reports-failed-detail')}
+        </Alert>
+      )}
       <TableProvider createStore={createTableStore}>
         <AppBarContentPortal sx={{ paddingBottom: '16px', flex: 1 }}>
           <SearchAndDeleteToolbar

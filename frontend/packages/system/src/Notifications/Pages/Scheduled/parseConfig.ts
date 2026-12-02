@@ -54,6 +54,7 @@ export const defaultSchedulerNotification: ScheduledNotification = {
   bodyTemplate: '',
   notificationQueryIds: [],
   requiredQueryIds: [],
+  failureAlertEmail: null,
   status: ConfigStatus.Disabled,
 };
 
