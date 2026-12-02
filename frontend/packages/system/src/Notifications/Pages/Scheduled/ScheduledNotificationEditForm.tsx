@@ -56,10 +56,14 @@ const FormRow = ({
   children: React.ReactNode;
 }) => (
   <Box
-    paddingY={2.5}
+    padding={2.5}
+    marginTop={1}
+    marginBottom={2}
     sx={{
-      '&:first-of-type': { paddingTop: 0 },
-      '&:not(:last-of-type)': { borderBottom: 1, borderColor: 'divider' },
+      border: 1,
+      borderColor: 'divider',
+      borderRadius: '12px',
+      backgroundColor: 'background.paper',
     }}
   >
     {title && (
