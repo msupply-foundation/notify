@@ -82,6 +82,16 @@ impl NotificationQueryQueries {
     ) -> Result<Vec<FilterOptionNode>> {
         notification_filter_options(ctx, filter_id, selections.unwrap_or_default())
     }
+
+    /// Options an options query returns as it's being edited, parents on All
+    pub async fn notification_filter_options_preview(
+        &self,
+        ctx: &Context<'_>,
+        options_query: String,
+        parent_filter_id: Option<String>,
+    ) -> Result<Vec<FilterOptionNode>> {
+        notification_filter_options_preview(ctx, options_query, parent_filter_id)
+    }
 }
 
 #[derive(Default, Clone)]

@@ -64,6 +64,7 @@ fragment NotificationFilterRow on NotificationFilterNode {
   optionsQuery
   multiSelect
   parentFilterId
+  includeAll
 }
 
 query NotificationFilters {
@@ -97,4 +98,17 @@ query NotificationFilterTestValues(
   $selections: [FilterSelectionInput!]
 ) {
   notificationFilterTestValues(sql: $sql, selections: $selections)
+}
+
+query NotificationFilterOptionsPreview(
+  $optionsQuery: String!
+  $parentFilterId: String
+) {
+  notificationFilterOptionsPreview(
+    optionsQuery: $optionsQuery
+    parentFilterId: $parentFilterId
+  ) {
+    value
+    label
+  }
 }

@@ -17,6 +17,7 @@ table! {
         parent_filter_id -> Nullable<Text>,
         created_at -> Timestamp,
         updated_at -> Timestamp,
+        include_all -> Bool,
     }
 }
 
@@ -49,6 +50,8 @@ pub struct NotificationFilterRow {
     pub parent_filter_id: Option<String>,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Reports offer "All" for this filter
+    pub include_all: bool,
 }
 
 pub struct NotificationFilterRowRepository<'a> {

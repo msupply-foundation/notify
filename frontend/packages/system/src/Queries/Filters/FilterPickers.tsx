@@ -118,6 +118,11 @@ export const filterProvidedNames = (
   );
 
 const ALL: FilterPick = { all: true, values: [] };
+const NONE: FilterPick = { all: false, values: [] };
+
+/** Nothing picked yet means All, if the filter offers it */
+const defaultPick = (f: NotificationFilterRowFragment) =>
+  f.filterType === FilterTypeNode.List && !f.includeAll ? NONE : ALL;
 
 /** A dropdown (or box) for each filter, parents first; each narrows the next */
 export const FilterPickers = ({
@@ -130,7 +135,8 @@ export const FilterPickers = ({
   onChange: (selections: Record<string, FilterPick>) => void;
 }) => {
   const t = useTranslation('system');
-  const selectionOf = (id: string) => selections[id] ?? ALL;
+  const selectionOf = (f: NotificationFilterRowFragment) =>
+    selections[f.id] ?? defaultPick(f);
   const setSelection = (id: string, selection: FilterPick) =>
     onChange({ ...selections, [id]: selection });
 
@@ -141,7 +147,7 @@ export const FilterPickers = ({
     while (parentId) {
       const parent = used.find(p => p.id === parentId);
       if (!parent) break;
-      out.push({ filterId: parent.id, ...selectionOf(parent.id) });
+      out.push({ filterId: parent.id, ...selectionOf(parent) });
       parentId = parent.parentFilterId;
     }
     return out;
@@ -161,20 +167,20 @@ export const FilterPickers = ({
           {f.filterType === FilterTypeNode.List && (
             <ListFilterPicker
               filter={f}
-              selection={selectionOf(f.id)}
+              selection={selectionOf(f)}
               parentSelections={ancestorSelections(f)}
               onChange={s => setSelection(f.id, s)}
             />
           )}
           {f.filterType === FilterTypeNode.Lookback && (
             <LookbackPicker
-              selection={selectionOf(f.id)}
+              selection={selectionOf(f)}
               onChange={s => setSelection(f.id, s)}
             />
           )}
           {f.filterType === FilterTypeNode.Text && (
             <BasicTextInput
-              value={selectionOf(f.id).values[0] ?? ''}
+              value={selectionOf(f).values[0] ?? ''}
               onChange={e =>
                 setSelection(f.id, { all: false, values: [e.target.value] })
               }
@@ -206,13 +212,18 @@ const ListFilterPicker = ({
     isFetching,
   } = useNotificationFilterOptions(filter.id, parentSelections);
 
+  // All was picked before the filter stopped offering it
+  useEffect(() => {
+    if (selection.all && !filter.includeAll) onChange(NONE);
+  }, [filter.includeAll, selection.all]);
+
   // Drop picks that are no longer inside what's picked for the parents
   useEffect(() => {
     if (!options || selection.all) return;
     const keep = selection.values.filter(v => options.some(o => o.value === v));
     const removed = selection.values.length - keep.length;
     if (removed > 0) {
-      onChange({ all: keep.length === 0, values: keep });
+      onChange({ all: keep.length === 0 && filter.includeAll, values: keep });
       warning(
         t('message.picks-removed', { count: removed, name: filter.name })
       )();
@@ -233,24 +244,26 @@ const ListFilterPicker = ({
 
   return (
     <Box display="flex" flexDirection="column" gap={0.5}>
-      <Box display="flex" alignItems="center" gap={1}>
-        <Checkbox
-          id={`all-${filter.id}`}
-          checked={selection.all}
-          onClick={() =>
-            onChange(
-              selection.all
-                ? { all: false, values: [] }
-                : { all: true, values: [] }
-            )
-          }
-        />
-        <label htmlFor={`all-${filter.id}`}>
-          {t('label.all-including-later')}
-          {options && ` (${options.length})`}
-        </label>
-      </Box>
-      {!selection.all && (
+      {filter.includeAll && (
+        <Box display="flex" alignItems="center" gap={1}>
+          <Checkbox
+            id={`all-${filter.id}`}
+            checked={selection.all}
+            onClick={() =>
+              onChange(
+                selection.all
+                  ? { all: false, values: [] }
+                  : { all: true, values: [] }
+              )
+            }
+          />
+          <label htmlFor={`all-${filter.id}`}>
+            {t('label.all-including-later')}
+            {options && ` (${options.length})`}
+          </label>
+        </Box>
+      )}
+      {!(selection.all && filter.includeAll) && (
         <Autocomplete
           multiple={filter.multiSelect}
           loading={isFetching}
