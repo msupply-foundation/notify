@@ -145,7 +145,7 @@
   "message.filter-name-help": "Shown on reports, e.g. Store",
   "message.filter-key-help": "Lower case letters, digits and _. Use it in a query as {{example}}",
   "label.options-query": "Options query",
-  "message.options-query-help": "SQL returning the choices, as columns value and label. It can use the key of the filter that narrows it.",
+  "message.options-query-help": "SQL returning the choices in columns named value and label, e.g. SELECT id AS value, name AS label FROM store. It can use the key of the filter that narrows it.",
   "label.multi-select": "Several values can be picked",
   "label.none": "None",
   "message.narrowed-by-help": "The options query can use {{example}} to show only options inside what's picked for that filter.",
