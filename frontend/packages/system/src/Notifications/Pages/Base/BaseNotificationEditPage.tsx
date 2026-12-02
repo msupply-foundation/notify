@@ -49,6 +49,8 @@ interface BaseNotificationEditPageProps<T extends BaseNotificationConfig> {
   isLoading: boolean;
   allowParameterSets?: boolean;
   showRunButton?: boolean;
+  /** The form has its own recipients section */
+  recipientsInForm?: boolean;
   draft: T;
   setDraft: Dispatch<React.SetStateAction<T>>;
   onSave: (draft: T) => Promise<void>;
@@ -63,6 +65,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
   isLoading,
   allowParameterSets = false,
   showRunButton = false,
+  recipientsInForm = false,
   draft,
   setDraft,
   onSave,
@@ -210,6 +213,7 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
               recipients={recipients?.nodes ?? []}
               sqlRecipientLists={sqlRecipientLists?.nodes ?? []}
               msupplyUsers={msupplyUsers ?? []}
+              showRecipients={!recipientsInForm}
             />
           </AppBarContentPortal>
           <Grid flexDirection="column" display="flex" gap={2} width={'100%'}>

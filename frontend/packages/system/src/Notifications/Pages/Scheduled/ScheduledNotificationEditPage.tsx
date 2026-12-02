@@ -86,6 +86,7 @@ export const ScheduledNotificationEditPage = () => {
       isInvalid={isInvalid}
       allowParameterSets={true}
       showRunButton={true}
+      recipientsInForm={true}
       onSave={onSave}
       draft={draft}
       setDraft={setDraft}

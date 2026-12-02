@@ -51,6 +51,8 @@ interface BaseNotificationAppBarProps<T> {
   sqlRecipientLists?: SqlRecipientListRowFragment[];
   msupplyUsers?: MsupplyUser[];
   draft: BaseNotificationConfig;
+  /** Off when the form has its own recipients section */
+  showRecipients?: boolean;
 }
 
 export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
@@ -60,6 +62,7 @@ export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
   sqlRecipientLists,
   msupplyUsers,
   draft,
+  showRecipients = true,
 }: BaseNotificationAppBarProps<T>) => {
   const t = useTranslation('system');
   const { isOpen, onClose, onOpen } = useEditModal();
@@ -118,19 +121,25 @@ export const BaseNotificationAppBar = <T extends BaseNotificationConfig>({
           label={t('label.notification-title')}
           InputLabelProps={{ shrink: true }}
         />
-        <FormLabel
-          sx={{
-            alignSelf: 'flex-start',
-            paddingTop: 2,
-            transform: 'translate(-10px, -1.5px) scale(0.75)',
-          }}
-        >
-          {t('recipients', { ns: 'host' })}
-        </FormLabel>
-        <StyledButton onClick={() => onOpen()}>
-          {selectedNames ? `${selectedNames};` : t('label.select-recipients')}
-          <PlusCircleIcon color="primary" />
-        </StyledButton>
+        {showRecipients && (
+          <>
+            <FormLabel
+              sx={{
+                alignSelf: 'flex-start',
+                paddingTop: 2,
+                transform: 'translate(-10px, -1.5px) scale(0.75)',
+              }}
+            >
+              {t('recipients', { ns: 'host' })}
+            </FormLabel>
+            <StyledButton onClick={() => onOpen()}>
+              {selectedNames
+                ? `${selectedNames};`
+                : t('label.select-recipients')}
+              <PlusCircleIcon color="primary" />
+            </StyledButton>
+          </>
+        )}
       </Grid>
     </>
   );

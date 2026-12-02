@@ -185,5 +185,21 @@
   "button.run-query": "Run query",
   "message.no-options": "The query returned no rows.",
   "label.all": "All",
-  "label.and-more": "and {{count}} more"
+  "label.and-more": "and {{count}} more",
+  "label.tab-data": "Data",
+  "label.tab-email": "Email",
+  "label.tab-recipients": "Recipients",
+  "label.tab-schedule": "Schedule",
+  "label.parameter-sets": "Parameter sets",
+  "label.add-recipients": "Add recipients",
+  "button.refresh-preview": "Refresh preview",
+  "message.tabs-missing": "Before saving:",
+  "message.tab-needs-query": "pick at least one query for an Excel report",
+  "message.tab-needs-subject": "add a subject",
+  "message.tab-needs-body": "add a body",
+  "message.tab-needs-recipients": "add at least one recipient",
+  "message.no-recipients-yet": "Nobody gets this report yet.",
+  "message.data-tab-filters-help": "Filters appear here once a picked query uses one. Set filters up under Report filters.",
+  "message.parameter-sets-from-query": "One send per row of the parameter query.",
+  "message.parameter-sets-count": "{{count, number}} parameter sets. Each set sends a separate report."
 }

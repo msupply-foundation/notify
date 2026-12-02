@@ -8,12 +8,10 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
-import { useDialog } from '@common/hooks';
 import { useTranslation } from '@common/intl';
 import {
   BasicSpinner,
   Box,
-  DialogButton,
   LoadingButton,
   Select,
   Typography,
@@ -24,13 +22,9 @@ import { PreviewScheduledNotificationQuery } from '../../api/operations.generate
 export type ScheduledPreview =
   PreviewScheduledNotificationQuery['previewScheduledNotification'];
 
-interface PreviewModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface PreviewContentProps {
   isLoading: boolean;
   preview: ScheduledPreview | null;
-  onSendTest: () => void;
-  isSendingTest: boolean;
 }
 
 const XLSX_TYPE =
@@ -63,44 +57,24 @@ const cellText = (value: unknown) =>
     ? JSON.stringify(value)
     : String(value);
 
-export const PreviewModal: FC<PreviewModalProps> = ({
-  isOpen,
-  onClose,
+/** What a report would send right now: the email(s) and the data */
+export const PreviewContent: FC<PreviewContentProps> = ({
   isLoading,
   preview,
-  onSendTest,
-  isSendingTest,
 }) => {
   const t = useTranslation('system');
-  const { Modal } = useDialog({ isOpen, onClose });
   const [tab, setTab] = useState<'email' | 'data'>('email');
   const [tableIndex, setTableIndex] = useState(0);
-
   const tables = preview?.tables ?? [];
   const table = tables[Math.min(tableIndex, Math.max(tables.length - 1, 0))];
   const rows = table ? parseRows(table.rows) : [];
   const columns = rows[0] ? Object.keys(rows[0]) : [];
 
   return (
-    <Modal
-      height={Math.min(window.innerHeight - 100, 760)}
-      width={Math.min(window.innerWidth - 100, 1000)}
-      title={t('label.preview')}
-      slideAnimation={false}
-      cancelButton={<DialogButton variant="cancel" onClick={onClose} />}
-      okButton={
-        <LoadingButton
-          onClick={onSendTest}
-          isLoading={isSendingTest}
-          disabled={isLoading || !!preview?.error}
-        >
-          {t('button.send-test-to-me')}
-        </LoadingButton>
-      }
-    >
-      {isLoading || !preview ? (
+    <>
+      {isLoading ? (
         <BasicSpinner />
-      ) : (
+      ) : !preview ? null : (
         <Box display="flex" flexDirection="column" gap={2}>
           {preview.error && (
             <Alert severity="error">
@@ -229,6 +203,6 @@ export const PreviewModal: FC<PreviewModalProps> = ({
           )}
         </Box>
       )}
-    </Modal>
+    </>
   );
 };

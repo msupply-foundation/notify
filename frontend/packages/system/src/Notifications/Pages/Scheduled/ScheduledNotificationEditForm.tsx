@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import {
   BasicTextInput,
   Box,
@@ -8,11 +11,13 @@ import {
   Typography,
   LoadingButton,
   useNotification,
+  useDetailPanel,
   useQueryParamsState,
   useTranslation,
 } from '@notify-frontend/common';
-import { MessageSquareIcon, VisibilityIcon } from '@common/icons';
-import { PreviewModal, ScheduledPreview } from './PreviewModal';
+import { EditIcon, MessageSquareIcon, VisibilityIcon } from '@common/icons';
+import { PreviewContent, ScheduledPreview } from './ReportPreview';
+import { RecipientsPicker } from '../Base/RecipientsPicker';
 import { buildScheduledNotificationDraft } from './parseConfig';
 import {
   usePreviewScheduledNotification,
@@ -90,22 +95,66 @@ export const ScheduledNotificationEditForm = ({
     usePreviewScheduledNotification();
   const { mutateAsync: sendTest, isLoading: isSendingTest } =
     useSendTestScheduledNotification();
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<ScheduledPreview | null>(null);
+  const [tab, setTab] = useState<TabKey>('data');
+  const { open: openParameters } = useDetailPanel();
 
   const onPreview = async () => {
     setPreview(null);
-    setPreviewOpen(true);
     try {
       const result = await runPreview({
         draft: buildScheduledNotificationDraft(draft),
       });
       setPreview(result.previewScheduledNotification);
     } catch (e) {
-      setPreviewOpen(false);
       error((e as Error).message)();
     }
   };
+
+  const goTo = (key: TabKey) => {
+    setTab(key);
+    // The preview is of what's set up now
+    if (key === 'preview') onPreview();
+  };
+
+  // What's missing, per tab
+  const problems: Record<TabKey, string[]> = {
+    data: [
+      ...(draft.output === 'excel' && !draft.notificationQueryIds.length
+        ? [t('message.tab-needs-query')]
+        : []),
+    ],
+    email: [
+      ...(!draft.subjectTemplate || subjectTemplateError
+        ? [t('message.tab-needs-subject')]
+        : []),
+      ...(!draft.bodyTemplate || bodyTemplateError
+        ? [t('message.tab-needs-body')]
+        : []),
+    ],
+    recipients: [
+      ...(!draft.recipientIds.length &&
+      !draft.recipientListIds.length &&
+      !draft.sqlRecipientListIds.length &&
+      !draft.msupplyUserIds.length
+        ? [t('message.tab-needs-recipients')]
+        : []),
+    ],
+    schedule: [
+      ...(!!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)
+        ? [t('message.invalid-email')]
+        : []),
+    ],
+    preview: [],
+  };
+  const tabLabel = (key: TabKey, n: number) =>
+    `${n} ${t(TAB_LABELS[key])}${
+      key === 'preview' ? '' : problems[key].length ? ' !' : ' ✓'
+    }`;
+  const missing = TAB_KEYS.filter(k => problems[k].length);
+  const parameterSets = Array.isArray(draft.parsedParameters)
+    ? draft.parsedParameters.length
+    : 0;
 
   // Sends only to the logged-in user; doesn't change the next send
   const onSendTest = async () => {
@@ -125,256 +174,346 @@ export const ScheduledNotificationEditForm = ({
 
   return (
     <Box paddingTop={1} width={'100%'} paddingRight={'14px'}>
-      {previewOpen && (
-        <PreviewModal
-          isOpen={previewOpen}
-          onClose={() => setPreviewOpen(false)}
-          isLoading={isPreviewLoading}
-          preview={preview}
-          onSendTest={onSendTest}
-          isSendingTest={isSendingTest}
-        />
+      <Tabs
+        value={tab}
+        onChange={(_, key) => goTo(key)}
+        variant="scrollable"
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
+        {TAB_KEYS.map((key, i) => (
+          <Tab
+            key={key}
+            value={key}
+            label={tabLabel(key, i + 1)}
+            sx={problems[key].length ? { color: 'error.main' } : undefined}
+          />
+        ))}
+      </Tabs>
+      {missing.length > 0 && (
+        <Alert severity="warning" sx={{ marginTop: 1 }}>
+          {t('message.tabs-missing')}{' '}
+          {missing.map(k => problems[k].join(', ')).join('; ')}
+        </Alert>
       )}
-      <Box display="flex" gap={1} padding={1}>
-        <LoadingButton
-          isLoading={isPreviewLoading}
-          onClick={onPreview}
-          startIcon={<VisibilityIcon />}
-        >
-          {t('label.preview')}
-        </LoadingButton>
-        <LoadingButton
-          isLoading={isSendingTest}
-          onClick={onSendTest}
-          startIcon={<MessageSquareIcon />}
-        >
-          {t('button.send-test-to-me')}
-        </LoadingButton>
-      </Box>
-      <FormRow title={t('label.what-to-send')}>
-        <Select
-          value={draft.output}
-          onChange={e =>
-            onUpdate({ output: e.target.value as ScheduledOutput })
-          }
-          options={[
-            { label: t('label.output-message'), value: 'message' },
-            { label: t('label.output-excel'), value: 'excel' },
-          ]}
-        />
-        <Typography sx={{ fontSize: '12px', paddingTop: 0.5 }}>
-          {draft.output === 'excel'
-            ? t('message.output-excel')
-            : t('message.output-message')}
-        </Typography>
-        {draft.output === 'excel' && (
-          <Box display="flex" flexWrap="wrap" gap={2} paddingTop={1}>
-            <Box>
-              <Typography sx={{ fontSize: '10px' }}>
-                {t('label.file-name-date')}
+
+      {tab === 'data' && (
+        <Box>
+          <Box padding={1}>
+            <Typography sx={{ fontWeight: 700, fontSize: '13px' }}>
+              {t('label.queries')}
+            </Typography>
+            <SqlQuerySelector
+              allQueries={queries}
+              selectedQueryIds={draft.notificationQueryIds}
+              isLoading={isLoading}
+              setSelection={props => {
+                onUpdate(props as Partial<ScheduledNotification>);
+              }}
+              requiredQueryIds={draft.requiredQueryIds}
+              setRequiredQueryIds={ids => {
+                const patch = { requiredQueryIds: ids };
+                onUpdate(patch as Partial<ScheduledNotification>);
+              }}
+            />
+          </Box>
+          <FormRow title={t('label.report-filters')}>
+            <ReportFilters
+              draft={draft}
+              onUpdate={onUpdate}
+              queries={queries}
+            />
+            <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
+              {t('message.data-tab-filters-help')}
+            </Typography>
+          </FormRow>
+          <FormRow title={t('label.parameter-sets')}>
+            <Box display="flex" alignItems="center" gap={1}>
+              <Typography sx={{ fontSize: '12px' }}>
+                {draft.parameterQueryId
+                  ? t('message.parameter-sets-from-query')
+                  : t('message.parameter-sets-count', { count: parameterSets })}
               </Typography>
-              <Select
-                value={draft.fileNameDateFormat}
-                onChange={e =>
-                  onUpdate({
-                    fileNameDateFormat: e.target.value as FileNameDateFormat,
-                  })
-                }
-                options={[
-                  { label: t('label.file-name-date-none'), value: '' },
-                  { label: 'DD-MM-YYYY', value: 'DD-MM-YYYY' },
-                  { label: 'YYYY-MM-DD', value: 'YYYY-MM-DD' },
-                  { label: 'MMM YYYY', value: 'MMM YYYY' },
-                ]}
-              />
+              <LoadingButton
+                isLoading={false}
+                variant="outlined"
+                startIcon={<EditIcon />}
+                onClick={openParameters}
+              >
+                {t('label.edit-parameters')}
+              </LoadingButton>
             </Box>
-            {draft.fileNameDateFormat !== '' && (
-              <Box>
-                <Typography sx={{ fontSize: '10px' }}>
-                  {t('label.file-name-date-position')}
-                </Typography>
-                <Select
-                  value={draft.fileNameDatePosition}
-                  onChange={e =>
-                    onUpdate({
-                      fileNameDatePosition: e.target.value as 'start' | 'end',
-                    })
-                  }
-                  options={[
-                    { label: t('label.file-name-date-end'), value: 'end' },
-                    { label: t('label.file-name-date-start'), value: 'start' },
-                  ]}
-                />
+          </FormRow>
+        </Box>
+      )}
+
+      {tab === 'email' && (
+        <Box>
+          <FormRow title={t('label.what-to-send')}>
+            <Select
+              value={draft.output}
+              onChange={e =>
+                onUpdate({ output: e.target.value as ScheduledOutput })
+              }
+              options={[
+                { label: t('label.output-message'), value: 'message' },
+                { label: t('label.output-excel'), value: 'excel' },
+              ]}
+            />
+            <Typography sx={{ fontSize: '12px', paddingTop: 0.5 }}>
+              {draft.output === 'excel'
+                ? t('message.output-excel')
+                : t('message.output-message')}
+            </Typography>
+            {draft.output === 'excel' && (
+              <Box display="flex" flexWrap="wrap" gap={2} paddingTop={1}>
+                <Box>
+                  <Typography sx={{ fontSize: '10px' }}>
+                    {t('label.file-name-date')}
+                  </Typography>
+                  <Select
+                    value={draft.fileNameDateFormat}
+                    onChange={e =>
+                      onUpdate({
+                        fileNameDateFormat: e.target
+                          .value as FileNameDateFormat,
+                      })
+                    }
+                    options={[
+                      { label: t('label.file-name-date-none'), value: '' },
+                      { label: 'DD-MM-YYYY', value: 'DD-MM-YYYY' },
+                      { label: 'YYYY-MM-DD', value: 'YYYY-MM-DD' },
+                      { label: 'MMM YYYY', value: 'MMM YYYY' },
+                    ]}
+                  />
+                </Box>
+                {draft.fileNameDateFormat !== '' && (
+                  <Box>
+                    <Typography sx={{ fontSize: '10px' }}>
+                      {t('label.file-name-date-position')}
+                    </Typography>
+                    <Select
+                      value={draft.fileNameDatePosition}
+                      onChange={e =>
+                        onUpdate({
+                          fileNameDatePosition: e.target.value as
+                            | 'start'
+                            | 'end',
+                        })
+                      }
+                      options={[
+                        { label: t('label.file-name-date-end'), value: 'end' },
+                        {
+                          label: t('label.file-name-date-start'),
+                          value: 'start',
+                        },
+                      ]}
+                    />
+                  </Box>
+                )}
+                <Box>
+                  <Typography sx={{ fontSize: '10px' }}>
+                    {t('label.tab-name-parameter')}
+                  </Typography>
+                  <Select
+                    value={draft.tabNameParameter ?? ''}
+                    onChange={e =>
+                      onUpdate({ tabNameParameter: e.target.value || null })
+                    }
+                    options={[
+                      { label: t('label.tab-name-none'), value: '' },
+                      ...parameterNames.map(name => ({
+                        label: name,
+                        value: name,
+                      })),
+                    ]}
+                  />
+                </Box>
+                <Box flexBasis="100%">
+                  <Typography sx={{ fontSize: '12px' }}>
+                    {t('label.file-name-preview')}:{' '}
+                    <strong>{excelFileName(draft, new Date())}</strong>
+                  </Typography>
+                  <Typography sx={{ fontSize: '12px' }}>
+                    {t('message.tab-name-parameter')}
+                  </Typography>
+                </Box>
               </Box>
             )}
-            <Box>
-              <Typography sx={{ fontSize: '10px' }}>
-                {t('label.tab-name-parameter')}
-              </Typography>
-              <Select
-                value={draft.tabNameParameter ?? ''}
-                onChange={e =>
-                  onUpdate({ tabNameParameter: e.target.value || null })
+          </FormRow>
+          <FormRow title={t('label.details')}>
+            <BasicTextInput
+              helperText={subjectTemplateError}
+              error={!!subjectTemplateError}
+              value={draft.subjectTemplate}
+              required
+              onChange={e => {
+                onUpdate({
+                  subjectTemplate: e.target
+                    .value as ScheduledNotification['subjectTemplate'],
+                });
+                try {
+                  validateTemplate(e.target.value);
+                  setSubjectTemplateError(null);
+                } catch (e) {
+                  setSubjectTemplateError(e as string);
                 }
-                options={[
-                  { label: t('label.tab-name-none'), value: '' },
-                  ...parameterNames.map(name => ({ label: name, value: name })),
-                ]}
-              />
-            </Box>
-            <Box flexBasis="100%">
-              <Typography sx={{ fontSize: '12px' }}>
-                {t('label.file-name-preview')}:{' '}
-                <strong>{excelFileName(draft, new Date())}</strong>
-              </Typography>
-              <Typography sx={{ fontSize: '12px' }}>
-                {t('message.tab-name-parameter')}
-              </Typography>
-            </Box>
-          </Box>
-        )}
-      </FormRow>
-      <FormRow title={t('label.details')}>
-        <BasicTextInput
-          autoFocus
-          helperText={subjectTemplateError}
-          error={!!subjectTemplateError}
-          value={draft.subjectTemplate}
-          required
-          onChange={e => {
-            onUpdate({
-              subjectTemplate: e.target
-                .value as ScheduledNotification['subjectTemplate'],
-            });
-            try {
-              validateTemplate(e.target.value);
-              setSubjectTemplateError(null);
-            } catch (e) {
-              setSubjectTemplateError(e as string);
-            }
-          }}
-          label={t('label.subject-template')}
-          InputLabelProps={{ shrink: true }}
-          fullWidth
-        />
-      </FormRow>
-      <FormRow title="">
-        <BufferedTextArea
-          helperText={bodyTemplateError}
-          error={!!bodyTemplateError}
-          required
-          value={draft.bodyTemplate}
-          onChange={e => {
-            onUpdate({ bodyTemplate: e.target.value });
-            try {
-              validateTemplate(e.target.value);
-              setBodyTemplateError(null);
-            } catch (e) {
-              setBodyTemplateError(e as string);
-            }
-          }}
-          label={t('label.body-template')}
-          InputProps={{
-            sx: {
-              backgroundColor: 'background.menu',
-              textarea: {
-                resize: 'vertical',
-                overflow: 'scroll',
-              },
-            },
-          }}
-          InputLabelProps={{ shrink: true }}
-          minRows={3}
-          maxRows={10}
-        />
-      </FormRow>
-      <Box padding={1}>
-        <Typography sx={{ fontWeight: 700, fontSize: '13px' }}>
-          {t('label.queries')}
-        </Typography>
-        <SqlQuerySelector
-          allQueries={queries}
-          selectedQueryIds={draft.notificationQueryIds}
-          isLoading={isLoading}
-          setSelection={props => {
-            onUpdate(props as Partial<ScheduledNotification>);
-          }}
-          requiredQueryIds={draft.requiredQueryIds}
-          setRequiredQueryIds={ids => {
-            const patch = { requiredQueryIds: ids };
-            onUpdate(patch as Partial<ScheduledNotification>);
-          }}
-        />
-      </Box>
-      <FormRow title={t('label.failure-alerts')}>
-        <BasicTextInput
-          value={draft.failureAlertEmail ?? ''}
-          onChange={e =>
-            onUpdate({ failureAlertEmail: e.target.value.trim() || null })
-          }
-          error={!!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)}
-          helperText={
-            !!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)
-              ? t('message.invalid-email')
-              : t('message.failure-alerts-help')
-          }
-          label={t('label.failure-alert-email')}
-          InputLabelProps={{ shrink: true }}
-          fullWidth
-        />
-      </FormRow>
-      <FormRow title={t('label.report-filters')}>
-        <ReportFilters draft={draft} onUpdate={onUpdate} queries={queries} />
-      </FormRow>
-      <FormRow title={t('label.schedule')}>
-        <Typography sx={{ fontSize: '10px' }}>
-          {t('label.first-send')}
-        </Typography>
-        <Box display="flex" alignItems="center" gap={1}>
-          <DateTimeInput
-            onChange={d =>
-              onUpdate({
-                scheduleStartTime:
-                  d as ScheduledNotification['scheduleStartTime'],
-                // Repeats are worked out in the time zone the schedule is set in
-                scheduleTimeZone: browserTimeZone(),
-              })
-            }
-            date={draft.scheduleStartTime}
-          />
-          <Typography sx={{ fontSize: '12px' }}>
-            {timeZone} ({utcOffsetLabel(startTime)})
-          </Typography>
+              }}
+              label={t('label.subject-template')}
+              InputLabelProps={{ shrink: true }}
+              fullWidth
+            />
+          </FormRow>
+          <FormRow title="">
+            <BufferedTextArea
+              helperText={bodyTemplateError}
+              error={!!bodyTemplateError}
+              required
+              value={draft.bodyTemplate}
+              onChange={e => {
+                onUpdate({ bodyTemplate: e.target.value });
+                try {
+                  validateTemplate(e.target.value);
+                  setBodyTemplateError(null);
+                } catch (e) {
+                  setBodyTemplateError(e as string);
+                }
+              }}
+              label={t('label.body-template')}
+              InputProps={{
+                sx: {
+                  backgroundColor: 'background.menu',
+                  textarea: {
+                    resize: 'vertical',
+                    overflow: 'scroll',
+                  },
+                },
+              }}
+              InputLabelProps={{ shrink: true }}
+              minRows={3}
+              maxRows={10}
+            />
+          </FormRow>
         </Box>
-        <Typography sx={{ fontSize: '10px', paddingTop: 1 }}>
-          {t('label.repeats')}
-        </Typography>
-        <Select
-          value={draft.scheduleFrequency}
-          disabled={false}
-          onChange={e =>
-            onUpdate({
-              scheduleFrequency: e.target
-                .value as ScheduledNotification['scheduleFrequency'],
-              scheduleTimeZone: browserTimeZone(),
-            })
-          }
-          options={repeatOptions(startTime)}
-        />
-        <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
-          {scheduleSummary(draft.scheduleFrequency, startTime, timeZone)}
-        </Typography>
-        {!!draft.scheduleTimeZone &&
-          draft.scheduleTimeZone !== browserTimeZone() && (
-            <Typography sx={{ fontSize: '12px', color: 'warning.main' }}>
-              {t('message.schedule-other-time-zone', {
-                timeZone: draft.scheduleTimeZone,
-              })}
+      )}
+
+      {tab === 'recipients' && (
+        <Box padding={1}>
+          <RecipientsPicker draft={draft} onUpdate={onUpdate} />
+        </Box>
+      )}
+
+      {tab === 'schedule' && (
+        <Box>
+          <FormRow title={t('label.schedule')}>
+            <Typography sx={{ fontSize: '10px' }}>
+              {t('label.first-send')}
             </Typography>
-          )}
-      </FormRow>
+            <Box display="flex" alignItems="center" gap={1}>
+              <DateTimeInput
+                onChange={d =>
+                  onUpdate({
+                    scheduleStartTime:
+                      d as ScheduledNotification['scheduleStartTime'],
+                    // Repeats are worked out in the time zone the schedule is set in
+                    scheduleTimeZone: browserTimeZone(),
+                  })
+                }
+                date={draft.scheduleStartTime}
+              />
+              <Typography sx={{ fontSize: '12px' }}>
+                {timeZone} ({utcOffsetLabel(startTime)})
+              </Typography>
+            </Box>
+            <Typography sx={{ fontSize: '10px', paddingTop: 1 }}>
+              {t('label.repeats')}
+            </Typography>
+            <Select
+              value={draft.scheduleFrequency}
+              disabled={false}
+              onChange={e =>
+                onUpdate({
+                  scheduleFrequency: e.target
+                    .value as ScheduledNotification['scheduleFrequency'],
+                  scheduleTimeZone: browserTimeZone(),
+                })
+              }
+              options={repeatOptions(startTime)}
+            />
+            <Typography sx={{ fontSize: '12px', paddingTop: 1 }}>
+              {scheduleSummary(draft.scheduleFrequency, startTime, timeZone)}
+            </Typography>
+            {!!draft.scheduleTimeZone &&
+              draft.scheduleTimeZone !== browserTimeZone() && (
+                <Typography sx={{ fontSize: '12px', color: 'warning.main' }}>
+                  {t('message.schedule-other-time-zone', {
+                    timeZone: draft.scheduleTimeZone,
+                  })}
+                </Typography>
+              )}
+          </FormRow>
+          <FormRow title={t('label.failure-alerts')}>
+            <BasicTextInput
+              value={draft.failureAlertEmail ?? ''}
+              onChange={e =>
+                onUpdate({ failureAlertEmail: e.target.value.trim() || null })
+              }
+              error={
+                !!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)
+              }
+              helperText={
+                !!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)
+                  ? t('message.invalid-email')
+                  : t('message.failure-alerts-help')
+              }
+              label={t('label.failure-alert-email')}
+              InputLabelProps={{ shrink: true }}
+              fullWidth
+            />
+          </FormRow>
+        </Box>
+      )}
+
+      {tab === 'preview' && (
+        <Box padding={1} display="flex" flexDirection="column" gap={2}>
+          <Box display="flex" gap={1}>
+            <LoadingButton
+              isLoading={isPreviewLoading}
+              onClick={onPreview}
+              startIcon={<VisibilityIcon />}
+              variant="outlined"
+            >
+              {t('button.refresh-preview')}
+            </LoadingButton>
+            <LoadingButton
+              isLoading={isSendingTest}
+              onClick={onSendTest}
+              disabled={isPreviewLoading || !!preview?.error}
+              startIcon={<MessageSquareIcon />}
+            >
+              {t('button.send-test-to-me')}
+            </LoadingButton>
+          </Box>
+          <PreviewContent isLoading={isPreviewLoading} preview={preview} />
+        </Box>
+      )}
     </Box>
   );
 };
+
+type TabKey = 'data' | 'email' | 'recipients' | 'schedule' | 'preview';
+const TAB_KEYS: TabKey[] = [
+  'data',
+  'email',
+  'recipients',
+  'schedule',
+  'preview',
+];
+const TAB_LABELS = {
+  data: 'label.tab-data',
+  email: 'label.tab-email',
+  recipients: 'label.tab-recipients',
+  schedule: 'label.tab-schedule',
+  preview: 'label.preview',
+} as const;
 
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
