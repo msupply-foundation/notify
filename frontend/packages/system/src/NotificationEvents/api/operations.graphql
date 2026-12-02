@@ -4,6 +4,8 @@ fragment NotificationEventRow on NotificationEventNode {
   sentAt
   message
   errorMessage
+  retryAt
+  sendAttempts
   createdAt
   status
   toAddress

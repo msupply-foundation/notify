@@ -66,6 +66,7 @@ pub fn get_test_settings(db_name: &str) -> Settings {
         logging: None,
         backup: Default::default(),
         alerts: Default::default(),
+        sending: Default::default(),
     }
 }
 

@@ -14,6 +14,50 @@ pub struct Settings {
     pub backup: BackupSettings,
     #[serde(default)]
     pub alerts: AlertSettings,
+    #[serde(default)]
+    pub sending: SendSettings,
+}
+
+/// How often a notification that can't be sent is tried again
+#[derive(serde::Deserialize, Clone, Debug)]
+pub struct SendSettings {
+    /// Tries in all, including the first
+    #[serde(default = "default_max_attempts")]
+    pub max_attempts: i32,
+    /// Wait before the first retry; doubles each time
+    #[serde(default = "default_retry_delay_minutes")]
+    pub retry_delay_minutes: i64,
+}
+
+fn default_max_attempts() -> i32 {
+    3
+}
+
+fn default_retry_delay_minutes() -> i64 {
+    15
+}
+
+impl Default for SendSettings {
+    fn default() -> Self {
+        SendSettings {
+            max_attempts: default_max_attempts(),
+            retry_delay_minutes: default_retry_delay_minutes(),
+        }
+    }
+}
+
+impl SendSettings {
+    /// At least one try
+    pub fn attempts(&self) -> i32 {
+        self.max_attempts.max(1)
+    }
+
+    /// When to try again after this many tries
+    pub fn retry_at(&self, attempts_so_far: i32) -> chrono::NaiveDateTime {
+        let doublings = (attempts_so_far.max(1) - 1).min(10) as u32;
+        chrono::Utc::now().naive_utc()
+            + chrono::Duration::minutes(self.retry_delay_minutes.max(0) * i64::pow(2, doublings))
+    }
 }
 
 /// Who is told when a scheduled report fails or runs late
@@ -127,4 +171,29 @@ pub struct BackupSettings {
     pub cron: String,
     pub path: String,
     pub filename: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SendSettings;
+
+    #[test]
+    fn test_retry_delay_doubles() {
+        let s = SendSettings {
+            max_attempts: 4,
+            retry_delay_minutes: 10,
+        };
+        let mins = |n| (s.retry_at(n) - chrono::Utc::now().naive_utc()).num_minutes();
+        assert!((9..=10).contains(&mins(1)));
+        assert!((19..=20).contains(&mins(2)));
+        assert!((39..=40).contains(&mins(3)));
+        assert_eq!(
+            SendSettings {
+                max_attempts: 0,
+                ..s
+            }
+            .attempts(),
+            1
+        );
+    }
 }

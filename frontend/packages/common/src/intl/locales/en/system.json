@@ -116,5 +116,6 @@
   "label.failure-alerts": "Failure alerts",
   "label.failure-alert-email": "Email the failure alert to",
   "message.failure-alerts-help": "Who is emailed when this report fails or runs late. Leave empty to use the server's default contact.",
-  "message.invalid-email": "This doesn't look like an email address"
+  "message.invalid-email": "This doesn't look like an email address",
+  "message.retry-scheduled": "Tried {{count}} times so far. Trying again:"
 }
