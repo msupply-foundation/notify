@@ -190,7 +190,6 @@
   "label.tab-email": "Email",
   "label.tab-recipients": "Recipients",
   "label.tab-schedule": "Schedule",
-  "label.parameter-sets": "Parameter sets",
   "label.add-recipients": "Add recipients",
   "button.refresh-preview": "Refresh preview",
   "message.tabs-missing": "Before saving:",
@@ -199,7 +198,5 @@
   "message.tab-needs-body": "add a body",
   "message.tab-needs-recipients": "add at least one recipient",
   "message.no-recipients-yet": "Nobody gets this report yet.",
-  "message.parameter-sets-from-query": "One send per row of the parameter query.",
-  "message.parameter-sets-count": "{{count, number}} parameter sets. Each set sends a separate report.",
   "label.pick": "Pick…"
 }

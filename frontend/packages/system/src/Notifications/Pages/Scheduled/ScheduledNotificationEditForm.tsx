@@ -11,11 +11,10 @@ import {
   Typography,
   LoadingButton,
   useNotification,
-  useDetailPanel,
   useQueryParamsState,
   useTranslation,
 } from '@notify-frontend/common';
-import { EditIcon, MessageSquareIcon, VisibilityIcon } from '@common/icons';
+import { MessageSquareIcon, VisibilityIcon } from '@common/icons';
 import { PreviewContent, ScheduledPreview } from './ReportPreview';
 import { RecipientsPicker } from '../Base/RecipientsPicker';
 import { buildScheduledNotificationDraft } from './parseConfig';
@@ -112,7 +111,6 @@ export const ScheduledNotificationEditForm = ({
     useSendTestScheduledNotification();
   const [preview, setPreview] = useState<ScheduledPreview | null>(null);
   const [tab, setTab] = useState<TabKey>('data');
-  const { open: openParameters } = useDetailPanel();
 
   const onPreview = async () => {
     setPreview(null);
@@ -167,9 +165,6 @@ export const ScheduledNotificationEditForm = ({
       key === 'preview' ? '' : problems[key].length ? ' !' : ' ✓'
     }`;
   const missing = TAB_KEYS.filter(k => problems[k].length);
-  const parameterSets = Array.isArray(draft.parsedParameters)
-    ? draft.parsedParameters.length
-    : 0;
 
   // Sends only to the logged-in user; doesn't change the next send
   const onSendTest = async () => {
@@ -260,25 +255,6 @@ export const ScheduledNotificationEditForm = ({
                     onUpdate(patch as Partial<ScheduledNotification>);
                   }}
                 />
-              </FormRow>
-              <FormRow title={t('label.parameter-sets')}>
-                <Box display="flex" alignItems="center" gap={1}>
-                  <Typography sx={{ fontSize: '12px' }}>
-                    {draft.parameterQueryId
-                      ? t('message.parameter-sets-from-query')
-                      : t('message.parameter-sets-count', {
-                          count: parameterSets,
-                        })}
-                  </Typography>
-                  <LoadingButton
-                    isLoading={false}
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    onClick={openParameters}
-                  >
-                    {t('label.edit-parameters')}
-                  </LoadingButton>
-                </Box>
               </FormRow>
             </Box>
           )}
