@@ -126,7 +126,7 @@
   "label.attachment": "Attachment",
   "label.new-filter": "New filter",
   "label.edit-filter": "Edit filter",
-  "message.filters-intro": "Filters are set up once and used by any query that refers to their key. Picks are made on each report.",
+  "message.filters-intro": "Filters are set up once and used by any query that refers to their key. Picks are made on each report, where filters show in this order (a filter always comes after the one that narrows it).",
   "message.no-filters": "No filters yet",
   "label.filter-key": "Key",
   "label.filter-type": "Type",
@@ -159,5 +159,8 @@
   "button.run-query": "Run query",
   "message.no-options": "The query returned no rows.",
   "label.all": "All",
-  "label.and-more": "and {{count}} more"
+  "label.and-more": "and {{count}} more",
+  "label.order": "Order",
+  "label.move-up": "Move up",
+  "label.move-down": "Move down"
 }

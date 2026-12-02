@@ -353,6 +353,12 @@ pub fn upsert_filter(
         .find(|f| f.id == input.id)
         .map(|f| f.created_at)
         .unwrap_or(now);
+    // Keep its place; new filters go last
+    let sort_order = existing
+        .iter()
+        .find(|f| f.id == input.id)
+        .map(|f| f.sort_order)
+        .unwrap_or_else(|| existing.iter().map(|f| f.sort_order + 1).max().unwrap_or(0));
     let row = NotificationFilterRow {
         id: input.id,
         name: input.name.trim().to_string(),
@@ -364,6 +370,7 @@ pub fn upsert_filter(
         created_at,
         updated_at: now,
         include_all: input.include_all,
+        sort_order,
     };
 
     // The parent must exist and be a list, and filters can't narrow each other in a loop
@@ -393,6 +400,23 @@ pub fn upsert_filter(
 }
 
 /// Deletes a filter, unless another filter is narrowed by it
+/// Puts filters in the given order; ones not listed keep theirs, after these
+pub fn reorder_filters(ctx: &ServiceContext, ids: &[String]) -> Result<(), ModifyFilterError> {
+    let repo = NotificationFilterRowRepository::new(&ctx.connection);
+    let all = repo.find_all()?;
+    let listed = ids.iter().filter_map(|id| all.iter().find(|f| &f.id == id));
+    let rest = all.iter().filter(|f| !ids.contains(&f.id));
+    for (position, filter) in listed.chain(rest).enumerate() {
+        if filter.sort_order != position as i32 {
+            repo.update_one(&NotificationFilterRow {
+                sort_order: position as i32,
+                ..filter.clone()
+            })?;
+        }
+    }
+    Ok(())
+}
+
 pub fn delete_filter(ctx: &ServiceContext, id: &str) -> Result<(), ModifyFilterError> {
     let repo = NotificationFilterRowRepository::new(&ctx.connection);
     if let Some(child) = repo
@@ -837,6 +861,20 @@ mod tests {
                 .len(),
             3
         );
+
+        // New filters go last; reordering sticks, and updates keep the place
+        let names = |ctx: &ServiceContext| -> Vec<String> {
+            NotificationFilterRowRepository::new(&ctx.connection)
+                .find_all()
+                .unwrap()
+                .into_iter()
+                .map(|f| f.id)
+                .collect()
+        };
+        assert_eq!(names(&ctx), vec!["district", "store"]);
+        reorder_filters(&ctx, &["store".to_string(), "district".to_string()]).unwrap();
+        upsert_filter(&ctx, upsert("district", "district_ids", None)).unwrap();
+        assert_eq!(names(&ctx), vec!["store", "district"]);
 
         // Can't delete a filter another one is narrowed by
         assert!(delete_filter(&ctx, "district").is_err());

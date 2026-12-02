@@ -84,3 +84,13 @@ export const useNotificationFilterOptionsPreview = (
     { enabled, retry: false, keepPreviousData: true }
   );
 };
+
+// Order filters are shown in on reports
+export const useReorderNotificationFilters = () => {
+  const { client } = useGql();
+  const sdk = getSdk(client);
+  const queryClient = useQueryClient();
+  return useMutation(sdk.ReorderNotificationFilters, {
+    onSettled: () => queryClient.invalidateQueries(NOTIFICATION_FILTERS),
+  });
+};

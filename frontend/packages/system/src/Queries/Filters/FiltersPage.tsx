@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Chip from '@mui/material/Chip';
+import MuiIconButton from '@mui/material/IconButton';
 import Alert from '@mui/material/Alert';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -25,12 +26,13 @@ import {
   useNotification,
   useTranslation,
 } from '@notify-frontend/common';
-import { DeleteIcon } from '@common/icons';
+import { ChevronDownIcon, DeleteIcon } from '@common/icons';
 import {
   NotificationFilterRowFragment,
   useDeleteNotificationFilter,
   useNotificationFilterOptionsPreview,
   useNotificationFilters,
+  useReorderNotificationFilters,
   useUpsertNotificationFilter,
 } from '../api';
 
@@ -62,6 +64,18 @@ export const FiltersPage = () => {
   const [editing, setEditing] = useState<FilterDraft | null>(null);
   const nameOf = (id?: string | null) =>
     filters?.find(f => f.id === id)?.name ?? '';
+  const { mutateAsync: reorder } = useReorderNotificationFilters();
+  const { error } = useNotification();
+
+  // Swap with the neighbour above (-1) or below (+1)
+  const move = (index: number, step: -1 | 1) => {
+    if (!filters) return;
+    const ids = filters.map(f => f.id);
+    const other = index + step;
+    if (other < 0 || other >= ids.length) return;
+    [ids[index], ids[other]] = [ids[other] as string, ids[index] as string];
+    reorder({ ids }).catch(e => error((e as Error).message)());
+  };
 
   return (
     <Box padding={2} display="flex" flexDirection="column" gap={2}>
@@ -85,6 +99,7 @@ export const FiltersPage = () => {
         <Table size="small">
           <TableHead>
             <TableRow>
+              <TableCell sx={{ width: 90 }}>{t('label.order')}</TableCell>
               <TableCell>{t('label.name')}</TableCell>
               <TableCell>{t('label.filter-key')}</TableCell>
               <TableCell>{t('label.filter-type')}</TableCell>
@@ -92,13 +107,34 @@ export const FiltersPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {filters.map(f => (
+            {filters.map((f, i) => (
               <TableRow
                 key={f.id}
                 hover
                 sx={{ cursor: 'pointer' }}
                 onClick={() => setEditing(f)}
               >
+                <TableCell onClick={e => e.stopPropagation()}>
+                  <MuiIconButton
+                    size="small"
+                    disabled={i === 0}
+                    title={t('label.move-up')}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ChevronDownIcon
+                      fontSize="small"
+                      sx={{ transform: 'rotate(180deg)' }}
+                    />
+                  </MuiIconButton>
+                  <MuiIconButton
+                    size="small"
+                    disabled={i === filters.length - 1}
+                    title={t('label.move-down')}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ChevronDownIcon fontSize="small" />
+                  </MuiIconButton>
+                </TableCell>
                 <TableCell>{f.name}</TableCell>
                 <TableCell>
                   <code>{`{{ ${f.key}${
