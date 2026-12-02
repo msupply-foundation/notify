@@ -168,6 +168,16 @@ pub fn filter_options(
     }
     let rows: Vec<Value> =
         serde_json::from_str(&result.results).map_err(|e| failed(e.to_string()))?;
+    // Rows without a value column would be dropped silently
+    if let Some(first) = rows.first().and_then(|r| r.as_object()) {
+        if !first.contains_key("value") {
+            let columns: Vec<&str> = first.keys().map(|k| k.as_str()).collect();
+            return Err(failed(format!(
+                "It must return a column named value (and optionally label), e.g. SELECT id AS value, name AS label FROM store. It returned: {}",
+                columns.join(", ")
+            )));
+        }
+    }
 
     Ok(rows
         .iter()
@@ -760,6 +770,18 @@ mod tests {
                 .len(),
             3
         );
+
+        // No value column: a clear error, not zero options
+        let mut no_value = upsert("names", "store_names", None);
+        no_value.options_query = "SELECT 'Store A' AS name".to_string();
+        upsert_filter(&ctx, no_value).unwrap();
+        match options_for_filter(&ctx, "names", &HashMap::new(), now) {
+            Err(FilterError::OptionsQueryFailed { error, .. }) => {
+                assert!(error.contains("column named value") && error.contains("name"))
+            }
+            other => panic!("expected an error, got {:?}", other.map(|o| o.len())),
+        }
+        delete_filter(&ctx, "names").unwrap();
 
         // Can't delete a filter another one is narrowed by
         assert!(delete_filter(&ctx, "district").is_err());
