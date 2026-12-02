@@ -179,5 +179,8 @@
   "label.first-send": "First send",
   "label.repeats": "Repeats",
   "message.schedule-other-time-zone": "This schedule was set in {{timeZone}}. Changing the date, time or repeat will set it to your time zone.",
-  "label.next-send": "Next send"
+  "label.next-send": "Next send",
+  "message.filter-used": "This query uses this filter. Remove its key from the SQL to stop using it.",
+  "message.filter-add": "Click to add {{snippet}} to the end of the query, then move it into your WHERE clause.",
+  "message.filter-test-values": "Pick values to test with. On a report these are picked on the report itself."
 }

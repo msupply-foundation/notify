@@ -1,11 +1,12 @@
 import React from 'react';
 import { Box, DetailPanelPortal, PanelLabel, PanelRow, SaveIcon } from '@common/ui';
 import { BufferedTextInput, DetailPanelSection, IconButton } from '@common/components';
-import { KeyedParams, TeraUtils } from '@common/utils';
+import { KeyedParams } from '@common/utils';
 import { useTranslation } from '@common/intl';
 
 export interface ParamsPanelProps {
-  query: string;
+  /** Typed parameters (filter keys excluded) */
+  params: string[];
   queryParams: KeyedParams;
   onUpdateQueryParams: (key: string, value: string) => void;
   userQueryParameters: KeyedParams | null;
@@ -13,7 +14,7 @@ export interface ParamsPanelProps {
 }
 
 export const SidePanel = ({
-  query,
+  params,
   queryParams,
   onUpdateQueryParams,
   userQueryParameters,
@@ -37,13 +38,13 @@ export const SidePanel = ({
         </>
       }
     >
-      {TeraUtils.extractParams(query).length === 0 ? (
+      {params.length === 0 ? (
         <PanelRow>
           <PanelLabel>{t('message.no-parameters')}</PanelLabel>
         </PanelRow>
       ) : (
         <>
-          {TeraUtils.extractParams(query).map(param => {
+          {params.map(param => {
             return (
               <Box key={`param-${param}`} paddingBottom={2}>
                 <PanelRow>

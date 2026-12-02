@@ -40,6 +40,8 @@ import {
 } from 'packages/system/src/Recipients/api';
 import { useDuplicateNotificationConfig } from '../../api/hooks/useDuplicateNotificationConfig';
 import { configRoute } from '../../navigate';
+import { useNotificationFilters } from '../../../Queries/api';
+import { filterProvidedNames } from '../../../Queries/Filters/FilterPickers';
 import { AppRoute } from 'packages/config/src';
 
 interface BaseNotificationEditPageProps<T extends BaseNotificationConfig> {
@@ -147,7 +149,12 @@ export const BaseNotificationEditPage = <T extends BaseNotificationConfig>({
 
   const requiredConfigParams = draft.requiredParameters;
 
-  const requiredParams = requiredRecipientParams.concat(requiredConfigParams);
+  // Filter keys are picked on the report, so never typed in here
+  const { data: filters } = useNotificationFilters();
+  const provided = filterProvidedNames(filters ?? []);
+  const requiredParams = requiredRecipientParams
+    .concat(requiredConfigParams)
+    .filter(p => !provided.has(p));
 
   const allParamsSet = requiredParams.every(param => {
     if (param) {

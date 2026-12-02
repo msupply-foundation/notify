@@ -76,7 +76,12 @@ fn parameter_sets(
     if sets.is_empty() {
         sets.push(HashMap::new());
     }
-    let filters = resolve_report_filters(ctx, config, Utc.from_utc_datetime(&now))?;
+    let filters = resolve_report_filters(
+        ctx,
+        config,
+        &notification_config.sql_recipient_list_ids,
+        Utc.from_utc_datetime(&now),
+    )?;
     let sets = apply_to_parameter_sets(sets, &filters);
     Ok((sets, filters))
 }

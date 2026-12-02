@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BasicTextInput,
   Box,
@@ -23,6 +23,10 @@ import { DraftSqlRecipientList } from './types';
 import { useCreateSqlRecipientList, useUpdateSqlRecipientList } from '../api';
 import { SqlRecipientListRowFragment } from '../api/operations.generated';
 import { SidePanel } from './SidePanel';
+import {
+  FiltersForSql,
+  useFiltersForSql,
+} from '../../Queries/Filters/FiltersForSql';
 
 const createSqlRecipientList = (
   seed?: DraftSqlRecipientList | null
@@ -70,16 +74,17 @@ export const RecipientQueryEditor = ({
   } = useToggle(isNew);
 
   const [draft, setDraft] = useState(createSqlRecipientList(list));
-  const hasParams = useMemo(
-    () => TeraUtils.extractParams(draft.query).length > 0,
-    [draft]
-  );
+  const filtersForSql = useFiltersForSql(draft.query);
+  const { typedParams, provided } = filtersForSql;
+  const hasParams = typedParams.length > 0;
 
   const onUpdate = (patch: Partial<DraftSqlRecipientList>) => {
     setDraft({ ...draft, ...patch });
     // Update parameters
     if (patch.query) {
-      const params = TeraUtils.extractParams(patch.query);
+      const params = TeraUtils.extractParams(patch.query).filter(
+        p => !provided.has(p)
+      );
       setDraft({ ...draft, ...patch, parameters: params });
     }
     setIsSaved(false);
@@ -97,8 +102,9 @@ export const RecipientQueryEditor = ({
     useUpdateSqlRecipientList();
 
   const onSave = async (draft: DraftSqlRecipientList) => {
-    const { id, name, description, query, parameters } = draft;
-    const input = { id, name, description, query, parameters };
+    const { id, name, description, query } = draft;
+    // Filter keys are picked on each report, not typed in
+    const input = { id, name, description, query, parameters: typedParams };
 
     if (isNew) await create({ input });
     else await update({ input });
@@ -108,7 +114,7 @@ export const RecipientQueryEditor = ({
 
   const [userQueryParameters, setUserQueryParameters] = useLocalStorage('/query_parameters');
 
-  const allParamsSet = TeraUtils.extractParams(draft.query).every(param => {
+  const allParamsSet = typedParams.every(param => {
     if (param) {
       // This allows the user to set the param to an empty string if they edit the field then delete the value
       return (Object.keys(queryParams).length > 0)? queryParams[param] !== undefined : (userQueryParameters ?? queryParams)[param] !== (undefined || '');
@@ -124,10 +130,16 @@ export const RecipientQueryEditor = ({
       isLoading={recipientsLoading}
       startIcon={<ZapIcon />}
       onClick={() => {
-        queryRecipients(
-          draft.query,
-          TeraUtils.keyedParamsAsTeraJson(Object.keys(queryParams).length == 0? (userQueryParameters ?? queryParams) : queryParams)
-        );
+        filtersForSql
+          .withFilterValues(
+            TeraUtils.keyedParamsAsTeraJson(
+              Object.keys(queryParams).length == 0
+                ? userQueryParameters ?? queryParams
+                : queryParams
+            )
+          )
+          .then(params => queryRecipients(draft.query, params))
+          .catch(err => error(err.message)());
       }}
     >
       {t('label.test-sql-query')}
@@ -150,7 +162,7 @@ export const RecipientQueryEditor = ({
   return (
     <Box sx={{ width: '100%' }}>
       <SidePanel
-        query={draft.query}
+        params={typedParams}
         queryParams={queryParams}
         onUpdateQueryParams={onUpdateQueryParams}
         userQueryParameters={userQueryParameters}
@@ -206,6 +218,13 @@ export const RecipientQueryEditor = ({
           helperText={t('helper-text.recipient-sql-query')}
           minRows={4}
         />
+        <FiltersForSql
+          sql={draft.query}
+          state={filtersForSql}
+          onInsert={snippet =>
+            onUpdate({ query: `${draft.query.trimEnd()}\n${snippet}` })
+          }
+        />
         <Box sx={{ display: 'flex', gap: '8px' }}>
           <Typography
             component={'span'}
@@ -221,7 +240,7 @@ export const RecipientQueryEditor = ({
           ) : (
             <>
               <Typography component={'span'} sx={{ color: 'gray.dark' }}>
-                {TeraUtils.extractParams(draft.query).join(', ')}
+                {typedParams.join(', ')}
               </Typography>
               <IconButton
                 height="24px"

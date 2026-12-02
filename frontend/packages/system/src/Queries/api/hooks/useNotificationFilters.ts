@@ -56,3 +56,10 @@ export const useDeleteNotificationFilter = () => {
     onSettled: () => queryClient.invalidateQueries(NOTIFICATION_FILTERS),
   });
 };
+
+// Filter values for testing SQL, as a real send would get them
+export const useNotificationFilterTestValues = () => {
+  const { client } = useGql();
+  const sdk = getSdk(client);
+  return useMutation(sdk.NotificationFilterTestValues);
+};

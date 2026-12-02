@@ -1,15 +1,15 @@
 //! Applies a report's filters to its parameter sets.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use repository::{
     EqualFilter, NotificationFilterRow, NotificationFilterRowRepository, NotificationQueryFilter,
-    NotificationQueryRepository,
+    NotificationQueryRepository, SqlRecipientListFilter, SqlRecipientListRepository,
 };
 use serde_json::{json, Value};
 use service::{
-    notification_filter::{resolve_filters, sql_list, FilterError, FilterOption},
+    notification_filter::{filters_used_by, resolve_filters, sql_list, FilterError, FilterOption},
     service_provider::ServiceContext,
 };
 
@@ -35,64 +35,21 @@ pub struct SplitBy {
     pub options: Vec<FilterOption>,
 }
 
-/// True if the SQL uses the key, e.g. {{ store_ids }} or {{ period_from }}
-pub fn uses_key(sql: &str, key: &str) -> bool {
-    let mut rest = sql;
-    while let Some(start) = rest.find("{{") {
-        let after = rest[start + 2..].trim_start();
-        let name: String = after
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if name == key
-            || name == format!("{}_from", key)
-            || name == format!("{}_to", key)
-            || name == format!("{}_labels", key)
-        {
-            return true;
-        }
-        rest = &rest[start + 2..];
-    }
-    false
-}
-
 /// Filters used by the report's queries, plus the filters that narrow them
 fn applicable_filters(
     config: &ScheduledNotificationPluginConfig,
     all: &[NotificationFilterRow],
     queries_sql: &[String],
 ) -> Vec<NotificationFilterRow> {
-    let mut wanted: HashSet<String> = all
-        .iter()
-        .filter(|f| queries_sql.iter().any(|sql| uses_key(sql, &f.key)))
-        .map(|f| f.id.clone())
-        .collect();
-    if let Some(split) = &config.split_by_filter_id {
-        wanted.insert(split.clone());
-    }
-    // Add parents, and their parents
-    loop {
-        let parents: Vec<String> = all
-            .iter()
-            .filter(|f| wanted.contains(&f.id))
-            .filter_map(|f| f.parent_filter_id.clone())
-            .filter(|p| !wanted.contains(p))
-            .collect();
-        if parents.is_empty() {
-            break;
-        }
-        wanted.extend(parents);
-    }
-    all.iter()
-        .filter(|f| wanted.contains(&f.id))
-        .cloned()
-        .collect()
+    let extra: Vec<String> = config.split_by_filter_id.iter().cloned().collect();
+    filters_used_by(all, queries_sql, &extra)
 }
 
 /// Works out the report's filter values at send time
 pub fn resolve_report_filters(
     ctx: &ServiceContext,
     config: &ScheduledNotificationPluginConfig,
+    sql_recipient_list_ids: &[String],
     now: DateTime<Utc>,
 ) -> Result<ReportFilters, String> {
     let all = NotificationFilterRowRepository::new(&ctx.connection)
@@ -101,7 +58,7 @@ pub fn resolve_report_filters(
     if all.is_empty() {
         return Ok(ReportFilters::default());
     }
-    let queries_sql: Vec<String> = NotificationQueryRepository::new(&ctx.connection)
+    let mut queries_sql: Vec<String> = NotificationQueryRepository::new(&ctx.connection)
         .query_by_filter(NotificationQueryFilter::new().id(EqualFilter::equal_any(
             config.notification_query_ids.clone(),
         )))
@@ -109,6 +66,16 @@ pub fn resolve_report_filters(
         .into_iter()
         .map(|q| q.query)
         .collect();
+    // Recipient lists can use filters too, e.g. one contact per province
+    if !sql_recipient_list_ids.is_empty() {
+        let lists = SqlRecipientListRepository::new(&ctx.connection)
+            .query_by_filter(
+                SqlRecipientListFilter::new()
+                    .id(EqualFilter::equal_any(sql_recipient_list_ids.to_vec())),
+            )
+            .map_err(|e| format!("Unable to get SQL recipient lists: {:?}", e))?;
+        queries_sql.extend(lists.into_iter().map(|l| l.query));
+    }
 
     let filters = applicable_filters(config, &all, &queries_sql);
     if filters.is_empty() {
@@ -188,6 +155,7 @@ pub fn apply_to_parameter_sets(
 mod tests {
     use super::*;
     use repository::FilterType;
+    use service::notification_filter::uses_key;
 
     #[test]
     fn test_uses_key() {

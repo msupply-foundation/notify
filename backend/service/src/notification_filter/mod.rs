@@ -447,6 +447,73 @@ pub fn options_for_filter(
     filter_options(ctx, filter, &resolved.params)
 }
 
+/// True if the SQL uses the key, e.g. {{ store_ids }} or {{ period_from }}
+pub fn uses_key(sql: &str, key: &str) -> bool {
+    let mut rest = sql;
+    while let Some(start) = rest.find("{{") {
+        let after = rest[start + 2..].trim_start();
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        if name == key
+            || name == format!("{}_from", key)
+            || name == format!("{}_to", key)
+            || name == format!("{}_labels", key)
+        {
+            return true;
+        }
+        rest = &rest[start + 2..];
+    }
+    false
+}
+
+/// Filters the SQL uses, plus `also` and the filters that narrow them
+pub fn filters_used_by(
+    all: &[NotificationFilterRow],
+    sqls: &[String],
+    also: &[String],
+) -> Vec<NotificationFilterRow> {
+    let mut wanted: HashSet<String> = all
+        .iter()
+        .filter(|f| sqls.iter().any(|sql| uses_key(sql, &f.key)))
+        .map(|f| f.id.clone())
+        .collect();
+    wanted.extend(also.iter().cloned());
+    // Add parents, and their parents
+    loop {
+        let parents: Vec<String> = all
+            .iter()
+            .filter(|f| wanted.contains(&f.id))
+            .filter_map(|f| f.parent_filter_id.clone())
+            .filter(|p| !wanted.contains(p))
+            .collect();
+        if parents.is_empty() {
+            break;
+        }
+        wanted.extend(parents);
+    }
+    all.iter()
+        .filter(|f| wanted.contains(&f.id))
+        .cloned()
+        .collect()
+}
+
+/// Values for testing a query or recipient list: the filters its SQL uses,
+/// with the given picks, as a real send would get them
+pub fn filter_values_for_sql(
+    ctx: &ServiceContext,
+    sql: &str,
+    selections: &HashMap<String, FilterSelection>,
+    now: DateTime<Utc>,
+) -> Result<HashMap<String, Value>, FilterError> {
+    let all = NotificationFilterRowRepository::new(&ctx.connection)
+        .find_all()
+        .map_err(|e| FilterError::InvalidParent(format!("{:?}", e)))?;
+    let used = filters_used_by(&all, &[sql.to_string()], &[]);
+    Ok(resolve_filters(ctx, &used, selections, now)?.params)
+}
+
 fn value_to_string(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
@@ -698,5 +765,31 @@ mod tests {
         assert!(delete_filter(&ctx, "district").is_err());
         delete_filter(&ctx, "store").unwrap();
         delete_filter(&ctx, "district").unwrap();
+    }
+
+    #[actix_rt::test]
+    async fn test_filter_values_for_sql() {
+        let (_, _, connection_manager, _) =
+            setup_all("test_filter_values_for_sql", MockDataInserts::none()).await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let ctx = ServiceContext::as_server_admin(service_provider).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 1, 8, 0, 0).unwrap();
+        upsert_filter(&ctx, upsert("district", "district_ids", None)).unwrap();
+        upsert_filter(&ctx, upsert("store", "store_ids", Some("district"))).unwrap();
+
+        // Only uses stores: its parent district is resolved too
+        let sql = "SELECT * FROM x WHERE store IN ({{ store_ids }})";
+        let picks = HashMap::from([("district".to_string(), select(false, &["s"]))]);
+        let values = filter_values_for_sql(&ctx, sql, &picks, now).unwrap();
+        assert_eq!(values["store_ids"], "'c'");
+        assert_eq!(values["district_ids"], "'s'");
+
+        // SQL that uses no filters gets nothing
+        assert!(filter_values_for_sql(&ctx, "SELECT 1", &picks, now)
+            .unwrap()
+            .is_empty());
     }
 }

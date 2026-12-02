@@ -419,6 +419,8 @@ export type FullQuery = {
   notificationEvents: NotificationEventsResponse;
   /** Options for one filter's dropdown, narrowed by what's picked for its parents */
   notificationFilterOptions: Array<FilterOptionNode>;
+  /** Values for testing SQL that uses filters, as JSON parameters */
+  notificationFilterTestValues: Scalars['String']['output'];
   /** Report filters set up on the Queries page */
   notificationFilters: Array<NotificationFilterNode>;
   notificationQueries: NotificationQueriesResponse;
@@ -477,6 +479,12 @@ export type FullQueryNotificationEventsArgs = {
 export type FullQueryNotificationFilterOptionsArgs = {
   filterId: Scalars['String']['input'];
   selections?: InputMaybe<Array<FilterSelectionInput>>;
+};
+
+
+export type FullQueryNotificationFilterTestValuesArgs = {
+  selections?: InputMaybe<Array<FilterSelectionInput>>;
+  sql: Scalars['String']['input'];
 };
 
 
