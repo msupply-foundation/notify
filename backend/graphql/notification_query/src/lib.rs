@@ -131,6 +131,15 @@ impl NotificationQueryMutations {
         upsert_notification_filter(ctx, input)
     }
 
+    /// Order filters are shown in on reports
+    async fn reorder_notification_filters(
+        &self,
+        ctx: &Context<'_>,
+        ids: Vec<String>,
+    ) -> Result<bool> {
+        reorder_notification_filters(ctx, ids)
+    }
+
     async fn delete_notification_filter(&self, ctx: &Context<'_>, id: String) -> Result<String> {
         delete_notification_filter(ctx, id)
     }

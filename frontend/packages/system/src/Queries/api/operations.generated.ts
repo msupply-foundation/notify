@@ -88,6 +88,13 @@ export type NotificationFilterOptionsPreviewQueryVariables = Types.Exact<{
 
 export type NotificationFilterOptionsPreviewQuery = { __typename: 'FullQuery', notificationFilterOptionsPreview: Array<{ __typename: 'FilterOptionNode', value: string, label: string }> };
 
+export type ReorderNotificationFiltersMutationVariables = Types.Exact<{
+  ids: Array<Types.Scalars['String']['input']> | Types.Scalars['String']['input'];
+}>;
+
+
+export type ReorderNotificationFiltersMutation = { __typename: 'FullMutation', reorderNotificationFilters: boolean };
+
 export const NotificationQueryRowFragmentDoc = gql`
     fragment NotificationQueryRow on NotificationQueryNode {
   id
@@ -203,6 +210,11 @@ export const NotificationFilterOptionsPreviewDocument = gql`
   }
 }
     `;
+export const ReorderNotificationFiltersDocument = gql`
+    mutation ReorderNotificationFilters($ids: [String!]!) {
+  reorderNotificationFilters(ids: $ids)
+}
+    `;
 
 export type SdkFunctionWrapper = <T>(action: (requestHeaders?:Record<string, string>) => Promise<T>, operationName: string, operationType?: string) => Promise<T>;
 
@@ -243,6 +255,9 @@ export function getSdk(client: GraphQLClient, withWrapper: SdkFunctionWrapper = 
     },
     NotificationFilterOptionsPreview(variables: NotificationFilterOptionsPreviewQueryVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<NotificationFilterOptionsPreviewQuery> {
       return withWrapper((wrappedRequestHeaders) => client.request<NotificationFilterOptionsPreviewQuery>(NotificationFilterOptionsPreviewDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'NotificationFilterOptionsPreview', 'query');
+    },
+    ReorderNotificationFilters(variables: ReorderNotificationFiltersMutationVariables, requestHeaders?: Dom.RequestInit["headers"]): Promise<ReorderNotificationFiltersMutation> {
+      return withWrapper((wrappedRequestHeaders) => client.request<ReorderNotificationFiltersMutation>(ReorderNotificationFiltersDocument, variables, {...requestHeaders, ...wrappedRequestHeaders}), 'ReorderNotificationFilters', 'mutation');
     }
   };
 }

@@ -228,6 +228,8 @@ export type FullMutation = {
   /** Invites a new user to the system */
   initiateUserInvite: InviteUserResponse;
   removeRecipientFromList: ModifyRecipientListMembersResponse;
+  /** Order filters are shown in on reports */
+  reorderNotificationFilters: Scalars['Boolean']['output'];
   /** Resets the password for a user based on the password reset token */
   resetPasswordUsingToken: PasswordResetResponse;
   /**
@@ -341,6 +343,11 @@ export type FullMutationInitiateUserInviteArgs = {
 
 export type FullMutationRemoveRecipientFromListArgs = {
   input: RemoveRecipientFromListInput;
+};
+
+
+export type FullMutationReorderNotificationFiltersArgs = {
+  ids: Array<Scalars['String']['input']>;
 };
 
 

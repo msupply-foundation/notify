@@ -134,7 +134,7 @@
   "label.attachment": "Attachment",
   "label.new-filter": "New filter",
   "label.edit-filter": "Edit filter",
-  "message.filters-intro": "Filters are set up once and used by any query that refers to their key. Picks are made on each report.",
+  "message.filters-intro": "Filters are set up once and used by any query that refers to their key. Picks are made on each report, where filters show in this order (a filter always comes after the one that narrows it).",
   "message.no-filters": "No filters yet",
   "label.filter-key": "Key",
   "label.filter-type": "Type",
@@ -200,5 +200,8 @@
   "message.no-recipients-yet": "Nobody gets this report yet.",
   "label.pick": "Pick…",
   "label.data-preview": "Data preview",
-  "message.retry-scheduled": "Tried {{count}} times so far. Trying again:"
+  "message.retry-scheduled": "Tried {{count}} times so far. Trying again:",
+  "label.order": "Order",
+  "label.move-up": "Move up",
+  "label.move-down": "Move down"
 }

@@ -230,6 +230,12 @@ pub fn upsert_notification_filter(
     Ok(row.into())
 }
 
+pub fn reorder_notification_filters(ctx: &Context<'_>, ids: Vec<String>) -> Result<bool> {
+    let service_context = admin_context(ctx)?;
+    service::notification_filter::reorder_filters(&service_context, &ids).map_err(modify_error)?;
+    Ok(true)
+}
+
 pub fn delete_notification_filter(ctx: &Context<'_>, id: String) -> Result<String> {
     let service_context = admin_context(ctx)?;
     delete_filter(&service_context, &id).map_err(modify_error)?;

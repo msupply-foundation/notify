@@ -112,3 +112,7 @@ query NotificationFilterOptionsPreview(
     label
   }
 }
+
+mutation ReorderNotificationFilters($ids: [String!]!) {
+  reorderNotificationFilters(ids: $ids)
+}

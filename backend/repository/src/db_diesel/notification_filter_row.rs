@@ -18,6 +18,7 @@ table! {
         created_at -> Timestamp,
         updated_at -> Timestamp,
         include_all -> Bool,
+        sort_order -> Integer,
     }
 }
 
@@ -52,6 +53,8 @@ pub struct NotificationFilterRow {
     pub updated_at: NaiveDateTime,
     /// Reports offer "All" for this filter
     pub include_all: bool,
+    /// Position on reports, smallest first
+    pub sort_order: i32,
 }
 
 pub struct NotificationFilterRowRepository<'a> {
@@ -97,7 +100,10 @@ impl<'a> NotificationFilterRowRepository<'a> {
 
     pub fn find_all(&self) -> Result<Vec<NotificationFilterRow>, RepositoryError> {
         let result = notification_filter_dsl::notification_filter
-            .order(notification_filter_dsl::name.asc())
+            .order((
+                notification_filter_dsl::sort_order.asc(),
+                notification_filter_dsl::name.asc(),
+            ))
             .load(&self.connection.connection)?;
         Ok(result)
     }
@@ -127,6 +133,8 @@ mod test {
             parent_filter_id: None,
             created_at: now,
             updated_at: now,
+            include_all: true,
+            sort_order: 0,
         };
         let store = NotificationFilterRow {
             id: "store".to_string(),
