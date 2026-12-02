@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -127,6 +127,19 @@ export const ScheduledNotificationEditForm = ({
       error((e as Error).message)();
     }
   };
+
+  // Data tab: preview again shortly after queries or filters change
+  const dataKey = JSON.stringify([
+    draft.notificationQueryIds,
+    draft.filterSelections,
+    draft.splitByFilterId,
+    draft.parameters,
+  ]);
+  useEffect(() => {
+    if (tab !== 'data' || !draft.notificationQueryIds.length) return;
+    const timer = setTimeout(onPreview, 600);
+    return () => clearTimeout(timer);
+  }, [tab, dataKey]);
 
   const goTo = (key: TabKey) => {
     setTab(key);
@@ -260,6 +273,25 @@ export const ScheduledNotificationEditForm = ({
                   }}
                 />
               </FormRow>
+              {draft.notificationQueryIds.length > 0 && (
+                <FormRow title={t('label.data-preview')}>
+                  <Box>
+                    <LoadingButton
+                      isLoading={isPreviewLoading}
+                      onClick={onPreview}
+                      startIcon={<VisibilityIcon />}
+                      variant="outlined"
+                    >
+                      {t('button.refresh-preview')}
+                    </LoadingButton>
+                  </Box>
+                  <PreviewContent
+                    isLoading={isPreviewLoading}
+                    preview={preview}
+                    dataOnly
+                  />
+                </FormRow>
+              )}
             </Box>
           )}
 

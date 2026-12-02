@@ -198,5 +198,6 @@
   "message.tab-needs-body": "add a body",
   "message.tab-needs-recipients": "add at least one recipient",
   "message.no-recipients-yet": "Nobody gets this report yet.",
-  "label.pick": "Pick…"
+  "label.pick": "Pick…",
+  "label.data-preview": "Data preview"
 }

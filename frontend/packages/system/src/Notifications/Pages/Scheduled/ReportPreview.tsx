@@ -25,6 +25,8 @@ export type ScheduledPreview =
 interface PreviewContentProps {
   isLoading: boolean;
   preview: ScheduledPreview | null;
+  /** Only the data tables, without the email/data switch */
+  dataOnly?: boolean;
 }
 
 const XLSX_TYPE =
@@ -61,9 +63,11 @@ const cellText = (value: unknown) =>
 export const PreviewContent: FC<PreviewContentProps> = ({
   isLoading,
   preview,
+  dataOnly = false,
 }) => {
   const t = useTranslation('system');
-  const [tab, setTab] = useState<'email' | 'data'>('email');
+  const [chosen, setTab] = useState<'email' | 'data'>('email');
+  const tab = dataOnly ? 'data' : chosen;
   const [tableIndex, setTableIndex] = useState(0);
   const tables = preview?.tables ?? [];
   const table = tables[Math.min(tableIndex, Math.max(tables.length - 1, 0))];
@@ -82,10 +86,12 @@ export const PreviewContent: FC<PreviewContentProps> = ({
               {preview.error}
             </Alert>
           )}
-          <Tabs value={tab} onChange={(_, value) => setTab(value)}>
-            <Tab value="email" label={t('label.email')} />
-            <Tab value="data" label={t('label.data')} />
-          </Tabs>
+          {!dataOnly && (
+            <Tabs value={tab} onChange={(_, value) => setTab(value)}>
+              <Tab value="email" label={t('label.email')} />
+              <Tab value="data" label={t('label.data')} />
+            </Tabs>
+          )}
 
           {tab === 'email' && (
             <Box display="flex" flexDirection="column" gap={2}>
