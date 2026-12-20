@@ -9,6 +9,10 @@ fragment NotificationConfigRow on NotificationConfigNode {
   recipientIds
   recipientListIds
   sqlRecipientListIds
+  lastFailure {
+    failedAt
+    reason
+  }
 }
 
 query NotificationConfigs(

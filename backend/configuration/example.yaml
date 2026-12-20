@@ -20,3 +20,12 @@ datasource:
 #   filename: notify.log
 #   max_file_count: 10
 #   max_file_size: 1
+# Who is told when a scheduled report fails or runs late.
+# A notification can set its own contact; this is the default.
+#alerts:
+#   failure_email: "support@example.org"
+# Tries for a notification that can't be sent (e.g. mail server down),
+# waiting retry_delay_minutes before the first retry and doubling each time.
+#sending:
+#   max_attempts: 3
+#   retry_delay_minutes: 15

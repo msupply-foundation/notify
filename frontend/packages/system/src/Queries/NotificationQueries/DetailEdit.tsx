@@ -65,14 +65,8 @@ export const DetailEdit = () => {
           setGeneratedQuery('Error');
         } else {
           const results = JSON.parse(result.runSqlQueryWithParameters.results);
+          // Columns arrive in the order the query selects them
           const columns = Object.keys(results[0] ?? []);
-          // If we have an id column, move it to the front
-          // Would be nice to return the columns in the same order as the query specifies, but seems out of scope for now...
-          const idIndex = columns.indexOf('id');
-          if (idIndex > -1) {
-            columns.splice(idIndex, 1);
-            columns.unshift('id');
-          }
           setQueryColumns(columns);
           setSqlResults(results);
           if (result.runSqlQueryWithParameters.queryError) {

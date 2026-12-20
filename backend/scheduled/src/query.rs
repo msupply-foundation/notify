@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use log::info;
 use repository::{EqualFilter, NotificationQueryFilter, NotificationQueryRepository};
-use serde_json::json;
 use service::service_provider::ServiceContext;
 
 use crate::{parse::ScheduledNotificationPluginConfig, NotificationError};
@@ -10,6 +9,8 @@ use crate::{parse::ScheduledNotificationPluginConfig, NotificationError};
 pub enum NotificationQueryResult {
     Success(HashMap<String, serde_json::Value>),
     Skipped(String),
+    // A query failed, so nothing should be sent for this parameter set
+    Failed(String),
 }
 
 pub fn get_notification_query_results(
@@ -39,19 +40,30 @@ pub fn get_notification_query_results(
             .service_provider
             .datasource_service
             .run_sql_query_with_parameters(query.query.clone(), parameters.clone());
-        let query_json = match result {
-            Ok(result) => serde_json::from_str(&result.results)
-                .unwrap_or_else(|_| json!([{"error": "Unable to parse query result"}])),
-            Err(e) => {
-                log::error!(
-                    "Error running query {} for {}({}) : {:?}",
-                    query.reference_name,
-                    config.title,
-                    config.id,
-                    e
-                );
-                json!([{"error": "error running query", "query": query.query, "parameters": parameters}])
-            }
+        let failed = |error: String| {
+            log::error!(
+                "Error running query {} for {}({}) : {}",
+                query.reference_name,
+                config.title,
+                config.id,
+                error
+            );
+            Ok(NotificationQueryResult::Failed(format!(
+                "Query \"{}\" failed: {}",
+                query.name, error
+            )))
+        };
+
+        let result = match result {
+            Ok(result) => result,
+            Err(e) => return failed(format!("{:?}", e)),
+        };
+        if let Some(error) = result.query_error {
+            return failed(error);
+        }
+        let query_json: serde_json::Value = match serde_json::from_str(&result.results) {
+            Ok(json) => json,
+            Err(e) => return failed(format!("results couldn't be read: {}", e)),
         };
 
         // If the query is required and there are no results, return an error
@@ -107,6 +119,7 @@ mod tests {
     };
 
     use super::*;
+    use serde_json::json;
 
     // Test that we get the correct results when we have a notification query with no parameters
     #[tokio::test]
@@ -152,6 +165,7 @@ mod tests {
             NotificationQueryResult::Skipped(reason) => {
                 panic!("Query was skipped: {}", reason);
             }
+            NotificationQueryResult::Failed(reason) => panic!("Query failed: {}", reason),
         };
 
         let result_key = mock_notification_query_with_no_param_2_rows().reference_name;
@@ -225,6 +239,7 @@ mod tests {
             NotificationQueryResult::Skipped(reason) => {
                 panic!("Query was skipped: {}", reason);
             }
+            NotificationQueryResult::Failed(reason) => panic!("Query failed: {}", reason),
         };
 
         let result_key = mock_notification_query_with_params().reference_name;
@@ -296,6 +311,7 @@ mod tests {
             NotificationQueryResult::Skipped(reason) => {
                 panic!("Query was skipped: {}", reason);
             }
+            NotificationQueryResult::Failed(reason) => panic!("Query failed: {}", reason),
         };
 
         // Check we got the 2 results we expected
@@ -381,20 +397,14 @@ mod tests {
             get_notification_query_results(&context, all_params[0].clone(), &config, vec![])
                 .unwrap();
 
-        let query_results = match query_results {
-            NotificationQueryResult::Success(results) => results,
-            NotificationQueryResult::Skipped(reason) => {
-                panic!("Query was skipped: {}", reason);
+        // A failed query must fail the send, not return a fake row
+        match query_results {
+            NotificationQueryResult::Failed(reason) => {
+                assert!(reason.contains(&mock_notification_query_with_params().name));
             }
-        };
-
-        // Check we got the error we expected
-        assert_eq!(
-            query_results.get("query1").unwrap()[0]["error"]
-                .as_str()
-                .unwrap(),
-            "error running query"
-        );
+            NotificationQueryResult::Success(_) => panic!("Expected the query to fail"),
+            NotificationQueryResult::Skipped(reason) => panic!("Query was skipped: {}", reason),
+        }
     }
 
     // Test that required queries return Skipped when they return no results
@@ -448,6 +458,9 @@ mod tests {
             }
             NotificationQueryResult::Success(_) => {
                 panic!("Expected Skipped result but got Success");
+            }
+            NotificationQueryResult::Failed(reason) => {
+                panic!("Expected Skipped result but got Failed: {}", reason);
             }
         }
     }

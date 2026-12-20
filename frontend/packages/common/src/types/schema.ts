@@ -505,6 +505,12 @@ export type InviteUserResponseMessage = {
   message: Scalars['String']['output'];
 };
 
+export type LastFailureNode = {
+  __typename: 'LastFailureNode';
+  failedAt: Scalars['DateTime']['output'];
+  reason: Scalars['String']['output'];
+};
+
 export type LogConnector = {
   __typename: 'LogConnector';
   nodes: Array<LogNode>;
@@ -633,6 +639,8 @@ export type NotificationConfigNode = {
   configurationData: Scalars['String']['output'];
   id: Scalars['String']['output'];
   kind: ConfigKind;
+  /** The last run's failure, if it failed: when and why */
+  lastFailure?: Maybe<LastFailureNode>;
   parameterQueryId?: Maybe<Scalars['String']['output']>;
   parameters: Scalars['String']['output'];
   recipientIds: Array<Scalars['String']['output']>;
@@ -684,6 +692,8 @@ export type NotificationEventNode = {
   notificationConfig?: Maybe<NotificationConfigNode>;
   notificationConfigId?: Maybe<Scalars['String']['output']>;
   notificationType: NotificationTypeNode;
+  /** When a failed send will be tried again */
+  retryAt?: Maybe<Scalars['DateTime']['output']>;
   sendAttempts: Scalars['Int']['output'];
   sentAt?: Maybe<Scalars['DateTime']['output']>;
   status: EventStatus;

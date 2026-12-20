@@ -3,7 +3,10 @@ use std::collections::HashMap;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use repository::{NotificationConfigKind, NotificationConfigRowRepository};
 use service::{
-    notification::enqueue::{create_notification_events, NotificationContext, TemplateDefinition},
+    notification::enqueue::{
+        create_failed_notification_events, create_notification_events, notification_link,
+        queue_admin_alert, NotificationContext, TemplateDefinition,
+    },
     notification_config::{
         parameters::get_notification_parameters, query::NotificationConfig,
         recipients::get_notification_targets,
@@ -15,6 +18,9 @@ use crate::{
     parse::ScheduledNotificationPluginConfig, query::get_notification_query_results,
     NotificationError,
 };
+
+/// A run this many hours after it was due counts as late
+const LATE_RUN_HOURS: i64 = 1;
 
 pub fn process_scheduled_notifications(
     ctx: &ServiceContext,
@@ -49,9 +55,10 @@ pub fn process_scheduled_notifications(
             }
             Ok(processing_result) => {
                 log::info!(
-                    "Processing result: skipped {}, notifications created {}",
+                    "Processing result: skipped {}, notifications created {}, failed {}",
                     processing_result.skipped_count,
-                    processing_result.notifications_created
+                    processing_result.notifications_created,
+                    processing_result.failed_count
                 );
                 successful_notification_configs += 1;
                 created_notifications += processing_result.notifications_created;
@@ -81,6 +88,7 @@ pub fn process_scheduled_notifications(
 struct ProcessingResult {
     skipped_count: usize,
     notifications_created: usize,
+    failed_count: usize,
 }
 
 fn try_process_scheduled_notifications(
@@ -91,6 +99,7 @@ fn try_process_scheduled_notifications(
     let mut notification_result = ProcessingResult {
         skipped_count: 0,
         notifications_created: 0,
+        failed_count: 0,
     };
 
     // Load the notification config
@@ -141,7 +150,67 @@ fn try_process_scheduled_notifications(
         return Ok(notification_result);
     }
 
-    let param_results = get_notification_parameters(ctx, &scheduled_notification);
+    // Much later than due (e.g. Notify was stopped): tell the admin, then send now
+    let late_by = now - previous_due_datetime;
+    if late_by > chrono::Duration::hours(LATE_RUN_HOURS) {
+        let config_id = Some(scheduled_notification.id.clone());
+        let body = format!(
+            "The scheduled report **{title}** was due at {due} UTC but ran at {now} UTC, \
+about {hours} hours late. Notify may have been stopped or unable to run.\n\n\
+It has been sent now. Any sends that were due in between were skipped.\n\n{link}",
+            title = config.title,
+            due = previous_due_datetime.format("%-d %b %Y %H:%M"),
+            now = now.format("%-d %b %Y %H:%M"),
+            hours = late_by.num_hours(),
+            link = notification_link(ctx, &config_id),
+        );
+        if let Err(e) = queue_admin_alert(
+            ctx,
+            &config_id,
+            format!("Report ran late: {}", config.title),
+            body,
+        ) {
+            log::error!("Couldn't queue late-run alert: {:?}", e);
+        }
+    }
+
+    // From here the report is running: a failure is recorded and alerted
+    match run_due_notification(
+        ctx,
+        &scheduled_notification,
+        &config,
+        &mut notification_result,
+    ) {
+        Ok(()) => {}
+        Err(e) => {
+            let reason = match e {
+                NotificationError::InternalError(s) => s,
+                other => format!("{:?}", other),
+            };
+            log::error!("{} couldn't run: {}", config.title, reason);
+            create_failed_notification_events(
+                ctx,
+                Some(scheduled_notification.id.clone()),
+                &[],
+                &config.title,
+                &format!("The report couldn't run: {}", reason),
+            )
+            .map_err(|e| NotificationError::InternalError(format!("{:?}", e)))?;
+            notification_result.failed_count += 1;
+        }
+    }
+
+    Ok(notification_result)
+}
+
+/// Runs a due notification's parameter sets; any error is a failed run
+fn run_due_notification(
+    ctx: &ServiceContext,
+    scheduled_notification: &NotificationConfig,
+    config: &ScheduledNotificationPluginConfig,
+    notification_result: &mut ProcessingResult,
+) -> Result<(), NotificationError> {
+    let param_results = get_notification_parameters(ctx, scheduled_notification);
     let mut all_params = match param_results {
         Ok(val) => val,
         Err(e) => {
@@ -168,7 +237,7 @@ fn try_process_scheduled_notifications(
         // Get the recipients
         let notification_targets = get_notification_targets(
             ctx,
-            &scheduled_notification,
+            scheduled_notification,
             sql_params.clone(),
         )
         .map_err(|e| {
@@ -185,7 +254,7 @@ fn try_process_scheduled_notifications(
         let sql_query_parameters = get_notification_query_results(
             ctx,
             sql_params,
-            &config,
+            config,
             config.required_query_ids.clone(),
         )?;
 
@@ -195,6 +264,19 @@ fn try_process_scheduled_notifications(
             crate::query::NotificationQueryResult::Skipped(reason) => {
                 log::info!("Skipping notification: {}", reason);
                 notification_result.skipped_count += 1;
+                continue;
+            }
+            crate::query::NotificationQueryResult::Failed(reason) => {
+                log::error!("Not sending {}: {}", config.title, reason);
+                create_failed_notification_events(
+                    ctx,
+                    Some(scheduled_notification.id.clone()),
+                    &notification_targets,
+                    &config.title,
+                    &reason,
+                )
+                .map_err(|e| NotificationError::InternalError(format!("{:?}", e)))?;
+                notification_result.failed_count += 1;
                 continue;
             }
         };
@@ -221,7 +303,7 @@ fn try_process_scheduled_notifications(
         notification_result.notifications_created += 1;
     }
 
-    Ok(notification_result)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -323,7 +405,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -385,7 +468,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -449,7 +533,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -516,7 +601,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         );
 
@@ -591,7 +677,8 @@ mod test {
             result,
             ProcessingResult {
                 skipped_count: 0,
-                notifications_created: 1
+                notifications_created: 1,
+                failed_count: 0
             }
         ); // Should be skipped due to template error
 
@@ -600,5 +687,223 @@ mod test {
         let notification_events = repo.un_sent().unwrap();
 
         assert_eq!(notification_events.len(), 0);
+    }
+
+    // A failing query must not send anything, and must record why for each recipient
+    #[tokio::test]
+    async fn test_try_process_scheduled_notifications_with_failing_query() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_try_process_scheduled_notifications_with_failing_query",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+
+        // The query needs parameters we don't provide, so it fails
+        let sch_config = ScheduledNotificationPluginConfig {
+            title: "Failing report".to_string(),
+            body_template: "{{ query1 }}".to_string(),
+            subject_template: "Failing report".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            notification_query_ids: vec![mock_notification_query_with_params().id],
+            ..Default::default()
+        };
+
+        let notification_config = NotificationConfig {
+            id: "notification_config_failing_query".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            result,
+            ProcessingResult {
+                skipped_count: 0,
+                notifications_created: 0,
+                failed_count: 1
+            }
+        );
+
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+        assert_eq!(repo.un_sent().unwrap().len(), 0);
+
+        let failed = repo.errors().unwrap();
+        assert_eq!(failed.len(), 2);
+        for event in failed {
+            assert_eq!(event.status, repository::NotificationEventStatus::Failed);
+            assert_eq!(event.title, Some("Failing report".to_string()));
+            assert_eq!(
+                event.notification_config_id,
+                Some("notification_config_failing_query".to_string())
+            );
+            assert!(event
+                .error_message
+                .unwrap()
+                .contains(&mock_notification_query_with_params().name));
+        }
+    }
+
+    // A failing query alerts the failure contact once, and a late run is reported
+    #[tokio::test]
+    async fn test_failure_and_late_run_alerts() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_failure_and_late_run_alerts",
+            MockDataInserts::none()
+                .recipients()
+                .recipient_lists()
+                .recipient_list_members()
+                .notification_queries(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+
+        let sch_config = ScheduledNotificationPluginConfig {
+            title: "Stock report".to_string(),
+            body_template: "{{ query1 }}".to_string(),
+            subject_template: "Stock report".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            notification_query_ids: vec![mock_notification_query_with_params().id],
+            failure_alert_email: Some("admin@example.org".to_string()),
+            ..Default::default()
+        };
+        let now = chrono::Utc::now().naive_utc();
+        let notification_config = NotificationConfig {
+            id: "alerts".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            recipient_list_ids: vec![mock_recipient_list_with_recipient_members_a_and_b().id],
+            // 3 hours late
+            next_due_datetime: Some(now - chrono::Duration::hours(3)),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+        // The config row must exist for the alert to find its failure contact
+        repository::NotificationConfigRowRepository::new(&service_context.connection)
+            .insert_one(&repository::NotificationConfigRow {
+                id: notification_config.id.clone(),
+                title: "Stock report".to_string(),
+                kind: NotificationConfigKind::Scheduled,
+                configuration_data: notification_config.configuration_data.clone(),
+                parameters: "[]".to_string(),
+                recipient_ids: "[]".to_string(),
+                recipient_list_ids: "[]".to_string(),
+                sql_recipient_list_ids: "[]".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let result =
+            try_process_scheduled_notifications(&service_context, notification_config, now)
+                .unwrap();
+        assert_eq!(result.failed_count, 1);
+
+        // Two failed events (the recipients) and two alerts to the admin, queued
+        assert_eq!(repo.errors().unwrap().len(), 2);
+        let alerts = repo.un_sent().unwrap();
+        assert_eq!(alerts.len(), 2);
+        assert!(alerts.iter().all(|a| a.to_address == "admin@example.org"));
+        let titles: Vec<String> = alerts.iter().filter_map(|a| a.title.clone()).collect();
+        assert!(titles.contains(&"Report ran late: Stock report".to_string()));
+        assert!(titles.contains(&"Report failed: Stock report".to_string()));
+        let failed = alerts
+            .iter()
+            .find(|a| a.title.as_deref() == Some("Report failed: Stock report"))
+            .unwrap();
+        assert!(failed.message.contains("Who missed it (2)"));
+        assert!(failed.message.contains("notification_query_with_params"));
+        assert!(failed.message.contains("/notifications/scheduled/alerts"));
+    }
+
+    // A run that can't start (bad parameters) is recorded and alerted
+    #[tokio::test]
+    async fn test_run_that_cannot_start_is_recorded() {
+        let (_, _, connection_manager, _) = setup_all(
+            "test_run_that_cannot_start_is_recorded",
+            MockDataInserts::none(),
+        )
+        .await;
+        let service_provider = Arc::new(ServiceProvider::new(
+            connection_manager,
+            get_test_settings(""),
+        ));
+        let service_context = ServiceContext::new(service_provider).unwrap();
+        let sch_config = ScheduledNotificationPluginConfig {
+            title: "Stock report".to_string(),
+            subject_template: "Stock report".to_string(),
+            schedule_frequency: "daily".to_string(),
+            schedule_start_time: Utc::now().checked_sub_days(Days::new(1)).unwrap(),
+            failure_alert_email: Some("admin@example.org".to_string()),
+            ..Default::default()
+        };
+        let notification_config = NotificationConfig {
+            id: "cannot_start".to_string(),
+            kind: NotificationConfigKind::Scheduled,
+            // An object, not a list of parameter sets
+            parameters: "{}".to_string(),
+            next_due_datetime: Some(chrono::Utc::now().naive_utc()),
+            configuration_data: serde_json::to_string(&sch_config).unwrap(),
+            ..Default::default()
+        };
+        repository::NotificationConfigRowRepository::new(&service_context.connection)
+            .insert_one(&repository::NotificationConfigRow {
+                id: notification_config.id.clone(),
+                title: "Stock report".to_string(),
+                kind: NotificationConfigKind::Scheduled,
+                configuration_data: notification_config.configuration_data.clone(),
+                parameters: "{}".to_string(),
+                recipient_ids: "[]".to_string(),
+                recipient_list_ids: "[]".to_string(),
+                sql_recipient_list_ids: "[]".to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let result = try_process_scheduled_notifications(
+            &service_context,
+            notification_config,
+            chrono::Utc::now().naive_utc(),
+        )
+        .unwrap();
+        assert_eq!(result.failed_count, 1);
+
+        let repo = NotificationEventRowRepository::new(&service_context.connection);
+        let failed = repo.errors().unwrap();
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0]
+            .error_message
+            .as_ref()
+            .unwrap()
+            .starts_with("The report couldn't run"));
+        let alerts = repo.un_sent().unwrap();
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(
+            alerts[0].title,
+            Some("Report failed: Stock report".to_string())
+        );
     }
 }

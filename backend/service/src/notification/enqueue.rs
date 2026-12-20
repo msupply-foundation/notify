@@ -1,7 +1,7 @@
 use chrono::Utc;
 use repository::{
-    NotificationEventRow, NotificationEventRowRepository, NotificationEventStatus,
-    NotificationType, RecipientRow,
+    NotificationConfigRowRepository, NotificationEventRow, NotificationEventRowRepository,
+    NotificationEventStatus, NotificationType, RecipientRow,
 };
 use serde::Serialize;
 use tera::{Context, Error, Tera};
@@ -152,6 +152,173 @@ pub fn create_notification_events(
     }
 
     Ok(())
+}
+
+// Records a failed event for each recipient, so they show in Events without being sent
+pub fn create_failed_notification_events(
+    ctx: &ServiceContext,
+    config_id: Option<String>,
+    recipients: &[NotificationTarget],
+    title: &str,
+    error_message: &str,
+) -> Result<(), NotificationServiceError> {
+    let repo = NotificationEventRowRepository::new(&ctx.connection);
+
+    let mut recipients = recipients.to_vec();
+    recipients.sort_by(|a, b| a.to_address.cmp(&b.to_address));
+    recipients.dedup_by(|a, b| (a.to_address == b.to_address));
+
+    let missed = recipients.clone();
+    // No recipients known (e.g. the run couldn't start): one event records the failure
+    if recipients.is_empty() {
+        repo.insert_one(&NotificationEventRow {
+            id: uuid(),
+            notification_config_id: config_id.clone(),
+            notification_type: NotificationType::Unknown,
+            title: Some(title.to_string()),
+            status: NotificationEventStatus::Failed,
+            error_message: Some(error_message.to_string()),
+            created_at: Utc::now().naive_utc(),
+            updated_at: Utc::now().naive_utc(),
+            ..Default::default()
+        })
+        .map_err(NotificationServiceError::DatabaseError)?;
+    }
+    for recipient in recipients {
+        let row = NotificationEventRow {
+            id: uuid(),
+            notification_config_id: config_id.clone(),
+            notification_type: recipient.notification_type,
+            to_address: recipient.to_address,
+            title: Some(title.to_string()),
+            status: NotificationEventStatus::Failed,
+            error_message: Some(error_message.to_string()),
+            created_at: Utc::now().naive_utc(),
+            updated_at: Utc::now().naive_utc(),
+            ..Default::default()
+        };
+        repo.insert_one(&row)
+            .map_err(|e| NotificationServiceError::DatabaseError(e))?;
+    }
+
+    queue_admin_alert(
+        ctx,
+        &config_id,
+        format!("Report failed: {}", title),
+        failure_alert_body(ctx, &config_id, title, error_message, &missed),
+    )
+}
+
+/// The notification's own failure contact (failureAlertEmail in its configuration),
+/// else the server's alerts.failure_email
+fn failure_contact(ctx: &ServiceContext, config_id: &Option<String>) -> Option<String> {
+    let non_empty = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    config_id
+        .as_ref()
+        .and_then(|id| {
+            NotificationConfigRowRepository::new(&ctx.connection)
+                .find_one_by_id(id)
+                .ok()
+                .flatten()
+        })
+        .and_then(|row| serde_json::from_str::<serde_json::Value>(&row.configuration_data).ok())
+        .and_then(|config| non_empty(config.get("failureAlertEmail")?.as_str()?))
+        .or_else(|| {
+            ctx.service_provider
+                .settings
+                .alerts
+                .failure_email
+                .as_deref()
+                .and_then(non_empty)
+        })
+}
+
+/// Queues one alert email to the failure contact; does nothing if there is none
+pub fn queue_admin_alert(
+    ctx: &ServiceContext,
+    config_id: &Option<String>,
+    subject: String,
+    body: String,
+) -> Result<(), NotificationServiceError> {
+    let Some(to_address) = failure_contact(ctx, config_id) else {
+        log::warn!("No failure contact set, not sending alert: {}", subject);
+        return Ok(());
+    };
+    let row = NotificationEventRow {
+        id: uuid(),
+        notification_config_id: config_id.clone(),
+        notification_type: NotificationType::Email,
+        to_address,
+        title: Some(subject),
+        message: body,
+        status: NotificationEventStatus::Queued,
+        created_at: Utc::now().naive_utc(),
+        updated_at: Utc::now().naive_utc(),
+        ..Default::default()
+    };
+    NotificationEventRowRepository::new(&ctx.connection)
+        .insert_one(&row)
+        .map_err(NotificationServiceError::DatabaseError)
+}
+
+/// Link to a scheduled notification in Notify
+pub fn notification_link(ctx: &ServiceContext, config_id: &Option<String>) -> String {
+    match config_id {
+        Some(id) => format!(
+            "{}/notifications/scheduled/{}",
+            ctx.service_provider
+                .settings
+                .server
+                .app_url
+                .trim_end_matches('/'),
+            id
+        ),
+        None => ctx.service_provider.settings.server.app_url.clone(),
+    }
+}
+
+fn failure_alert_body(
+    ctx: &ServiceContext,
+    config_id: &Option<String>,
+    title: &str,
+    error_message: &str,
+    missed: &[NotificationTarget],
+) -> String {
+    const SHOW: usize = 20;
+    let mut who: Vec<String> = missed
+        .iter()
+        .take(SHOW)
+        .map(|r| format!("- {} ({})", r.name, r.to_address))
+        .collect();
+    if missed.len() > SHOW {
+        who.push(format!("- and {} more", missed.len() - SHOW));
+    }
+    let next_send = config_id
+        .as_ref()
+        .and_then(|id| {
+            NotificationConfigRowRepository::new(&ctx.connection)
+                .find_one_by_id(id)
+                .ok()
+                .flatten()
+        })
+        .and_then(|row| row.next_due_datetime)
+        .map(|d| format!("{} UTC", d.format("%-d %b %Y %H:%M")))
+        .unwrap_or_else(|| "not scheduled".to_string());
+
+    format!(
+        "The scheduled report **{title}** did not send. Nobody received it.\n\n\
+**When:** {when} UTC\n\n\
+**Reason:** {error_message}\n\n\
+**Who missed it ({count}):**\n\n{who}\n\n\
+**Next scheduled send:** {next_send}. It will fail again until the problem is fixed.\n\n\
+**What to do:** open the report in Notify, fix the problem, then press **Save & Run** to send this period's report.\n\n\
+{link}\n\n\
+You get this because you are the failure contact for this report.",
+        when = Utc::now().format("%-d %b %Y %H:%M"),
+        count = missed.len(),
+        who = if who.is_empty() { "- nobody".to_string() } else { who.join("\n") },
+        link = notification_link(ctx, config_id),
+    )
 }
 
 fn create_failed_event_row(

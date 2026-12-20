@@ -54,6 +54,10 @@ pub struct ScheduledNotificationPluginConfig {
     pub notification_query_ids: Vec<String>,
     #[serde(default)]
     pub required_query_ids: Vec<String>,
+    /// Who is told when this report fails or runs late; the server's
+    /// alerts.failure_email is used when not set
+    #[serde(default)]
+    pub failure_alert_email: Option<String>,
 }
 
 impl ScheduledNotificationPluginConfig {

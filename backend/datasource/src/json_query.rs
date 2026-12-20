@@ -96,6 +96,22 @@ mod tests {
     }
 
     #[test]
+    fn test_column_order_is_kept() {
+        let database_url =
+            env::var("DATABASE_URL").expect("the DATABASE_URL environment variable must be set");
+        let mut connection = PgConnection::establish(&database_url)
+            .unwrap_or_else(|e| panic!("Error connecting to {} : {}", database_url, e));
+
+        // Columns deliberately not in alphabetical order
+        let sql_query = r#"SELECT 'z' as zebra, 'a' as apple, 'm' as mango"#;
+
+        let result = pg_sql_query_as_json_rows(&mut connection, sql_query.to_string()).unwrap();
+        let columns: Vec<&String> = result[0].as_object().unwrap().keys().collect();
+
+        assert_eq!(columns, vec!["zebra", "apple", "mango"]);
+    }
+
+    #[test]
     fn test_invalid_query() {
         let database_url =
             env::var("DATABASE_URL").expect("the DATABASE_URL environment variable must be set");

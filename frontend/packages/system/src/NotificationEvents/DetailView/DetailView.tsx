@@ -80,6 +80,14 @@ export const DetailView = () => {
                 status={entity?.status ?? EventStatus.Errored}
               />
               <RelativeTimeDate d={entity?.sentAt} />
+              {entity?.status === EventStatus.Errored && entity.retryAt && (
+                <Typography variant="body2">
+                  {t('message.retry-scheduled', {
+                    count: entity.sendAttempts,
+                  })}{' '}
+                  <RelativeTimeDate d={entity.retryAt} />
+                </Typography>
+              )}
             </Stack>
           </Box>
           <Box flex={1} justifyContent="center" display="flex" gap={1}>

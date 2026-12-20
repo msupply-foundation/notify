@@ -126,6 +126,23 @@ export const ScheduledNotificationEditForm = ({
           }}
         />
       </Box>
+      <FormRow title={t('label.failure-alerts')}>
+        <BasicTextInput
+          value={draft.failureAlertEmail ?? ''}
+          onChange={e =>
+            onUpdate({ failureAlertEmail: e.target.value.trim() || null })
+          }
+          error={!!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)}
+          helperText={
+            !!draft.failureAlertEmail && !isEmail(draft.failureAlertEmail)
+              ? t('message.invalid-email')
+              : t('message.failure-alerts-help')
+          }
+          label={t('label.failure-alert-email')}
+          InputLabelProps={{ shrink: true }}
+          fullWidth
+        />
+      </FormRow>
       <FormRow title={t('label.schedule')}>
         <Typography sx={{ fontSize: '10px' }}>Starting From</Typography>
         <DateTimeInput
@@ -157,3 +174,5 @@ export const ScheduledNotificationEditForm = ({
     </Box>
   );
 };
+
+const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);

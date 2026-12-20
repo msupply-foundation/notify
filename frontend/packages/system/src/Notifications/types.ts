@@ -76,4 +76,6 @@ export interface ScheduledNotification extends BaseNotificationConfig {
   bodyTemplate: string;
   notificationQueryIds: string[];
   requiredQueryIds: string[];
+  /** Who is told when this report fails; the server default when empty */
+  failureAlertEmail: string | null;
 }

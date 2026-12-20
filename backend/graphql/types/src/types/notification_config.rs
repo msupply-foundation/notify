@@ -1,5 +1,5 @@
 use super::{dataloader::DataLoader, LogNode};
-use async_graphql::{Context, Enum, Object, SimpleObject, Union};
+use async_graphql::{Context, Enum, Object, Result, SimpleObject, Union};
 use graphql_core::{loader::AuditLogLoader, simple_generic_errors::NodeError, ContextExt};
 use repository::{NotificationConfigKind, NotificationConfigStatus};
 use serde::Serialize;
@@ -58,6 +58,20 @@ impl NotificationConfigNode {
 
     pub async fn sql_recipient_list_ids(&self) -> &[String] {
         &self.row().sql_recipient_list_ids
+    }
+
+    /// The last run's failure, if it failed: when and why
+    pub async fn last_failure(&self, ctx: &Context<'_>) -> Result<Option<LastFailureNode>> {
+        let Some(last_run) = self.row().last_run_datetime else {
+            return Ok(None);
+        };
+        let connection = ctx.get_connection_manager().connection()?;
+        let failure = repository::NotificationEventRowRepository::new(&connection)
+            .latest_failure_since(&self.row().id, last_run)?;
+        Ok(failure.map(|event| LastFailureNode {
+            failed_at: chrono::DateTime::<chrono::Utc>::from_utc(event.created_at, chrono::Utc),
+            reason: event.error_message.unwrap_or_default(),
+        }))
     }
 
     pub async fn audit_logs(
@@ -159,4 +173,10 @@ impl ConfigStatus {
             NotificationConfigStatus::Disabled => ConfigStatus::Disabled,
         }
     }
+}
+
+#[derive(SimpleObject)]
+pub struct LastFailureNode {
+    pub failed_at: chrono::DateTime<chrono::Utc>,
+    pub reason: String,
 }
