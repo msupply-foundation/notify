@@ -24,7 +24,7 @@ mod notification_event_query_test {
             connection_manager,
             get_test_settings(""),
         ));
-        let context = ServiceContext::new(service_provider).unwrap();
+        let context = ServiceContext::as_server_admin(service_provider).unwrap();
         let service = &context.service_provider.notification_event_service;
 
         assert_eq!(
@@ -60,7 +60,7 @@ mod notification_event_query_test {
             connection_manager,
             get_test_settings(""),
         ));
-        let context = ServiceContext::new(service_provider).unwrap();
+        let context = ServiceContext::as_server_admin(service_provider).unwrap();
         let service = &context.service_provider.notification_event_service;
 
         /* A search filter, should match strings in the title, message,to_address and error_message */

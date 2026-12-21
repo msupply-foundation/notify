@@ -23,7 +23,7 @@ mod notification_config_delete_test {
             connection_manager,
             get_test_settings(""),
         ));
-        let context = ServiceContext::new(service_provider).unwrap();
+        let context = ServiceContext::as_server_admin(service_provider).unwrap();
         let service = &context.service_provider.notification_config_service;
 
         // NotificationConfig does not exist
@@ -46,7 +46,7 @@ mod notification_config_delete_test {
             connection_manager,
             get_test_settings(""),
         ));
-        let context = ServiceContext::new(service_provider).unwrap();
+        let context = ServiceContext::as_server_admin(service_provider).unwrap();
         let service = &context.service_provider.notification_config_service;
 
         assert_eq!(

@@ -29,8 +29,13 @@ pub fn duplicate_notification_config(
             let old_config = repo
                 .find_one_by_id(&duplicate_config.old_id)?
                 .ok_or(ModifyNotificationConfigError::NotificationConfigDoesNotExist)?;
+            if !super::query::can_manage(ctx, &old_config.owner_user_id) {
+                return Err(ModifyNotificationConfigError::NotificationConfigDoesNotExist);
+            }
 
-            let new_config_row = generate(&duplicate_config, old_config)?;
+            let mut new_config_row = generate(&duplicate_config, old_config)?;
+            // The copy belongs to whoever made it
+            new_config_row.owner_user_id = Some(ctx.user_id.clone()).filter(|id| !id.is_empty());
 
             NotificationConfigRowRepository::new(connection).insert_one(&new_config_row)?;
 

@@ -1,0 +1,1 @@
+-- SQLite can't drop the owner_user_id column; it is left in place

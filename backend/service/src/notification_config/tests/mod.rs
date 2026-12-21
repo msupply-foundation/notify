@@ -12,3 +12,6 @@ mod delete;
 
 #[cfg(test)]
 mod duplicate;
+
+#[cfg(test)]
+mod ownership;

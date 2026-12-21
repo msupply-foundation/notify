@@ -71,6 +71,8 @@ pub enum ModifyRecipientError {
     ModifiedRecordNotFound,
     DatabaseError(RepositoryError),
     RecipientDoesNotExist,
+    /// Not an address an email can be sent to
+    InvalidEmailAddress(String),
     GenericError(String),
 }
 

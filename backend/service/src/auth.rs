@@ -24,6 +24,10 @@ pub enum Resource {
     ServerAdmin,
     QueryLog,
     QueryUsers,
+    /// Scheduled reports: server admins (all) and report admins (their own)
+    ManageReports,
+    /// Read the queries, filters and recipients a report is built from
+    ReadReportSetup,
 }
 
 fn all_permissions() -> HashMap<Resource, PermissionDSL> {
@@ -45,6 +49,16 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         Resource::MutateUsers,
         PermissionDSL::Any(vec![PermissionDSL::HasPermission(Permission::ServerAdmin)]),
     );
+
+    let report_admin_or_server_admin = PermissionDSL::Any(vec![
+        PermissionDSL::HasPermission(Permission::ServerAdmin),
+        PermissionDSL::HasPermission(Permission::ReportAdmin),
+    ]);
+    map.insert(
+        Resource::ManageReports,
+        report_admin_or_server_admin.clone(),
+    );
+    map.insert(Resource::ReadReportSetup, report_admin_or_server_admin);
 
     map.insert(
         Resource::QueryUsers,
@@ -503,4 +517,16 @@ mod permission_validation_test {
             .unwrap();
         assert_eq!(validated_user.user_id, user_id.to_string());
     }
+}
+
+/// True if the logged-in user is a server admin (sees and manages everything)
+pub fn is_server_admin(ctx: &ServiceContext) -> bool {
+    UserPermissionRepository::new(&ctx.connection)
+        .query_by_filter(
+            UserPermissionFilter::new()
+                .user_id(EqualFilter::equal_to(&ctx.user_id))
+                .permission(Permission::equal_to(Permission::ServerAdmin)),
+        )
+        .map(|rows| !rows.is_empty())
+        .unwrap_or(false)
 }

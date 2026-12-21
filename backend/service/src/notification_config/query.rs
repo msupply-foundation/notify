@@ -1,3 +1,4 @@
+use crate::auth::is_server_admin;
 use chrono::NaiveDateTime;
 use repository::{
     EqualFilter, NotificationConfigFilter, NotificationConfigKind, NotificationConfigRepository,
@@ -28,6 +29,7 @@ pub struct NotificationConfig {
     pub sql_recipient_list_ids: Vec<String>,
     pub last_run_datetime: Option<NaiveDateTime>,
     pub next_due_datetime: Option<NaiveDateTime>,
+    pub owner_user_id: Option<String>,
 }
 
 impl From<NotificationConfigRow> for NotificationConfig {
@@ -45,6 +47,7 @@ impl From<NotificationConfigRow> for NotificationConfig {
             sql_recipient_list_ids,
             last_run_datetime,
             next_due_datetime,
+            owner_user_id,
         }: NotificationConfigRow,
     ) -> Self {
         NotificationConfig {
@@ -61,6 +64,7 @@ impl From<NotificationConfigRow> for NotificationConfig {
                 .unwrap_or_default(),
             last_run_datetime,
             next_due_datetime,
+            owner_user_id,
         }
     }
 }
@@ -73,6 +77,17 @@ pub fn get_notification_configs(
 ) -> Result<ListResult<NotificationConfig>, ListError> {
     let pagination = get_default_pagination(pagination, MAX_LIMIT, MIN_LIMIT)?;
     let repository = NotificationConfigRepository::new(&ctx.connection);
+
+    // Report admins only see the reports they own
+    let filter = if is_server_admin(ctx) {
+        filter
+    } else {
+        Some(
+            filter
+                .unwrap_or_default()
+                .owner_user_id(EqualFilter::equal_to(&ctx.user_id)),
+        )
+    };
 
     let rows = repository.query(pagination, filter.clone(), sort)?;
 
@@ -96,6 +111,11 @@ pub fn get_notification_config(
     } else {
         Err(SingleRecordError::NotFound(id))
     }
+}
+
+/// Server admins can manage every report; report admins only their own
+pub fn can_manage(ctx: &ServiceContext, owner_user_id: &Option<String>) -> bool {
+    owner_user_id.as_deref() == Some(ctx.user_id.as_str()) || is_server_admin(ctx)
 }
 
 pub fn find_all_due_by_kind(

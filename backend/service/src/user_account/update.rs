@@ -102,7 +102,7 @@ pub fn validate(
                         return Err(ModifyUserAccountError::PermissionsMissing);
                     }
                 }
-                Permission::Reader => {
+                Permission::Reader | Permission::ReportAdmin => {
                     if !loggedin_users_permissions
                         .iter()
                         .any(|p| p.permission == Permission::ServerAdmin)

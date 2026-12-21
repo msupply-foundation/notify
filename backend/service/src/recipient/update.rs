@@ -1,6 +1,6 @@
 use super::{
     query::get_recipient,
-    validate::{check_recipient_exists, check_to_address_is_unique},
+    validate::{check_email_address, check_recipient_exists, check_to_address_is_unique},
     ModifyRecipientError,
 };
 use crate::{audit_log::audit_log_entry, service_provider::ServiceContext};
@@ -47,6 +47,10 @@ pub fn validate(
         Some(recipient_row) => recipient_row,
         None => return Err(ModifyRecipientError::RecipientDoesNotExist),
     };
+
+    if let Some(to_address) = &new_recipient.to_address {
+        check_email_address(to_address, &recipient_row.notification_type)?;
+    }
 
     if !check_to_address_is_unique(
         &new_recipient.id,

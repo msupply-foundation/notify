@@ -27,6 +27,7 @@ type UserAccountEditFormProps = {
 
 const PERMISSION_NODES_MAPPING = {
   serverAdmin: PermissionNode.ServerAdmin,
+  reportAdmin: PermissionNode.ReportAdmin,
 };
 
 const userIdentifyingData = (userAccount: UserAccountRowFragment): string[] => {

@@ -21,6 +21,8 @@ joinable!(user_permission -> user_account (user_id));
 pub enum Permission {
     ServerAdmin,
     Reader,
+    /// Manages only the reports they created
+    ReportAdmin,
 }
 
 impl Default for Permission {
